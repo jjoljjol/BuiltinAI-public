@@ -126,6 +126,88 @@ Clicking it opens the Muse web app in its own Chrome window
 It calls the `builtin-local/muse-webapp` wrapper, installed to
 `~/.local/bin/muse-webapp`.
 
+#### 클라우드 브레인 (v0.2, Antigravity) — 선택 사항, 기본값 OFF
+
+내장 AI의 뇌를 로컬 Ollama에서 구독 중인 클라우드 AI로 바꿀 수 있다
+(`builtin-local/cloud_brain/`, Antigravity 먼저 — Codex/Claude는 같은
+순서로 뒤에 온다). **기본값은 로컬 그대로다.** 클라우드를 켜려면
+`builtin-local/config.yaml`에서 `cloud_enabled: "true"`로 바꾸고
+데몬을 재시작한다 (`systemctl --user restart os-agent`).
+
+- **뇌만 클라우드다.** 클라우드 브레인은 도구 호출 하나(12개 중 하나 +
+  인자) 또는 짧은 답변만 돌려준다. 실행은 항상 데몬이 하고,
+  Green/Yellow/Red 게이트를 로컬 뇌와 똑같이 거친다. 클라우드가
+  게이트를 우회할 수는 없다.
+- **클라우드가 보는 것:** 사용자 명령 + 12개 도구 목록 + 도구 실행 결과
+  (창 제목 포함 가능). 화면 내용·스크린샷은 절대 나가지 않는다.
+- **로그인:** 앱은 로그인 토큰을 읽지도, 복사하지도, 저장하지도 않는다.
+  `agy`에 한 번 로그인해 두면(`agy`를 터미널에서 실행) 데몬이 그것을
+  쓴다. 데몬은 그래픽 세션에서 돌아서 로그인을 볼 수 있다
+  (2026-12-03 확인: `systemd-run --user agy models`는 모델 목록을
+  보여준다. 일반 SSH 세션에서는 안 보인다).
+- **과금:** 사용자의 Google AI Pro 구독 범위에서 동작한다. 모델은
+  설정(`cloud_model_antigravity`)으로 바꿀 수 있고, 비워 두면 `agy`
+  기본 모델을 쓴다.
+- **채팅도 된다.** 질문·인사·잡담은 도구 호출이 아니라 텍스트 답변으로
+  돌아온다 (답변은 실행되지 않는다). "모델이 뭐야" 같은 질문에는
+  지금 뇌 + 쓰는 모델을 직접 답한다 — 로컬은 `qwen2.5:7b-instruct`,
+  클라우드는 Antigravity + 실제 모델명 (예: Gemini 4 Hydrogen
+  (Medium)). 모델명은 매 호출마다 CLI 로그에서 실측해 기록한다
+  (`~/.local/share/os-agent/cloud-brain.jsonl`의 `model` 필드).
+  스트림에는 모델 정보가 없고 `agy models`도 기본값을 표시하지
+  않기 때문에, 로그 없이는 모델을 알 수 없다 — 그래서 추측하지
+  않고 로그에서 읽는다.
+- **실패하면 로컬로 돌아간다.** 클라우드 호출이 실패하면(미로그인,
+  타임아웃, 검증 실패 등) 그 명령의 나머지는 로컬 모델이 처리하고,
+  결과에 실패 사유가 기록된다. 로컬이 최종 폴백이다.
+- 호출 기록은 `~/.local/share/os-agent/cloud-brain.jsonl`에 남는다
+  (제공자·모델·소요 시간·성공/실패). 검증에 실패한 답변 원본은
+  `cloud-brain/` 하위 디렉터리에만 저장된다. 둘 다 로컬 전용이며
+  저장소에 커밋되지 않는다.
+
+#### Cloud brain (v0.2, Antigravity) — optional, off by default
+
+The built-in brain can be switched from local Ollama to a cloud AI
+you already subscribe to (`builtin-local/cloud_brain/`, Antigravity
+first — Codex/Claude follow in the same order). **Local stays the
+default.** To opt in, set `cloud_enabled: "true"` in
+`builtin-local/config.yaml` and restart the daemon
+(`systemctl --user restart os-agent`).
+
+- **Only the brain is cloud.** The cloud brain returns one tool call
+  (one of the 12 + arguments) or a short reply. The daemon always
+  executes, through the same Green/Yellow/Red gate as the local
+  brain. The cloud can never bypass the gate.
+- **What the cloud sees:** the user command + the 12-tool list +
+  tool results (window titles possible). No screen content or
+  screenshots ever leave the machine.
+- **Login:** the app never reads, copies, or stores the login token.
+  Sign in once (`agy` in a terminal) and the daemon uses it. The
+  daemon runs in the graphical session, so it can see the login
+  (verified 2026-12-03: `systemd-run --user agy models` lists
+  models; a plain SSH session cannot).
+- **Cost:** runs inside the user's Google AI Pro subscription. The
+  model is changeable in config (`cloud_model_antigravity`); empty
+  means the `agy` default.
+- **Chat works too.** Questions, greetings, and small talk come back
+  as text answers (an answer never executes anything). "Which model
+  are you?" is answered directly from the active brain + measured
+  model — local: `qwen2.5:7b-instruct`; cloud: Antigravity + the real
+  model name (e.g. Gemini 4 Hydrogen (Medium)). The model is measured
+  from the CLI log on every call and recorded in
+  `~/.local/share/os-agent/cloud-brain.jsonl` (`model` field). The
+  stream carries no model field and `agy models` marks no default,
+  so without the log the model is unknowable — that is why it is read
+  from the log instead of guessed.
+- **Failure falls back to local.** If a cloud call fails (not signed
+  in, timeout, validation failure), the rest of the command is
+  handled by the local model and the failure is recorded in the
+  result. Local is the final fallback.
+- Call records go to `~/.local/share/os-agent/cloud-brain.jsonl`
+  (provider, model, duration, success/failure). Rejected answers
+  are kept under `cloud-brain/` next to it. Both are local-only and
+  never committed.
+
 ```bash
 git clone https://github.com/jjoljjol/BuiltinAI.git ~/BuiltinAI
 cd ~/BuiltinAI && bash install.sh
@@ -181,13 +263,18 @@ BuiltinAI/
 │       ├── muse-hyprctl.sh      # SSH 래퍼: Hyprland 환경 동적 탐색 + allowlist 실행
 │       └── test-remote.sh       # 읽기 전용 점검 (+ --live 안전 쓰기 테스트)
 └── builtin-local/               # 방법 2: 노트북 내장 AI (v0.1)
-    ├── os-agent.py              # 데몬: 소켓 → Ollama 도구 호출 → 게이트 → 실행 → 검증
+    ├── os-agent.py              # 데몬: 소켓 → 뇌(로컬 Ollama / v0.2 클라우드) → 게이트 → 실행 → 검증
     ├── tools.py                 # 12개 allowlist 도구 (유일한 실행 지점)
     ├── gate.py                  # Green/Yellow/Red + 확인창 + actions.jsonl + 되돌리기
     ├── prompt.py                # 시스템 프롬프트 + Ollama 도구 스키마
+    ├── cloud_brain/             # v0.2 클라우드 브레인 (Antigravity 먼저; Codex/Claude는 뒤에)
+    │   ├── antigravity.py       # `agy -p --output-format stream-json --json-schema` 호출 + 실스트림 파서
+    │   ├── schema.py            # 도구 호출 JSON 스키마 + 엄격 검증 (12개 allowlist)
+    │   ├── errors.py            # Brain* 예외 (공통)
+    │   └── reject_log.py        # 클라우드 호출 기록 + 검증 실패 답변 원본 (로컬 전용)
     ├── os-agent-prompt          # Super+A 진입점 (dmenu → 소켓)
     ├── os-agent.service         # systemd --user 유닛
-    ├── config.yaml              # 모델, allowlist 앱, 경로 설정
+    ├── config.yaml              # 모델, allowlist 앱, 경로 설정 + 클라우드 브레인 설정 (기본값 OFF)
     ├── noctalia/                # 상태 표시줄 (Noctalia v5 플러그인 — 바 위젯)
     │   ├── README.md            # 설치: 플러그인 복사 → 소스 등록 → 활성화 → 바에 추가
     │   ├── builtinai/
@@ -202,13 +289,16 @@ BuiltinAI/
     │   ├── builtinai-status.py  # status.json을 읽어 Waybar JSON 한 줄 출력
     │   ├── config-snippet.jsonc # config.jsonc에 넣을 모듈 정의
     │   └── style-snippet.css    # style.css에 추가할 스타일
-    └── tests/cases.md           # 14개 테스트 케이스 (10개 도구 + 바 위젯 2개 + 설치 2개)
+    └── tests/                   # 테스트
+        ├── cases.md             # 20개 테스트 케이스 (10개 도구 + 바 위젯 3개 + 설치 2개 + 클라우드 브레인 5개)
+        ├── test_cloud_brain.py  # 클라우드 브레인 단위 테스트 (가짜 agy, 실스트림 형태)
+        └── test_daemon_cloud.py # 데몬 라우팅 테스트 (채팅/정체/작업/폴백)
 ```
 
 ## 로드맵
 
 - **v0.1 (이 저장소):** 핫키 + 텍스트, 12개 도구, 게이트, 로그. 목표는 "말한 대로 창이 움직인다" 10/10.
-- **v0.2 (손 확장):** hypruse 0.15.0 추가 — 스크린샷 + 클릭 + OCR. "저 버튼 눌러줘" 계열.
+- **v0.2 (이 저장소, 클라우드 브레인):** Antigravity 클라우드 브레인 (선택 사항, 기본값 OFF) — 로컬은 기본 뇌로 남고, 클라우드는 도구 호출 하나를 돌려주는 뇌로만 동작하며 게이트를 그대로 거친다. Codex/Claude는 같은 순서로 뒤에 온다. hypruse 0.15.0 추가(스크린샷 + 클릭 + OCR)는 v0.2 손 확장으로 계속 열려 있다.
 - **v0.3 (음성):** 웨이크워드 + 로컬 Whisper STT + Piper TTS. 입력층만 교체, 뇌·손·게이트 그대로.
 - **v0.4 (앱 인텐트):** 앱별 D-Bus 인텐트 사전. 이 단계부터 빅스비형에 가까워진다.
 
@@ -228,6 +318,7 @@ BuiltinAI/
 | Noctalia 바 위젯 (활성 브레인, 클릭 → 입력창) | ✅ 설치·활성화 완료, 바에 `✦ AI` 표시 스크린샷 확인 (2026-12-03). 2026-12-03부터 버튼·프롬프트에 브레인 이름 표시 (`qwen2.5:7b`, v0.2 클라우드 브레인은 서비스명). 클릭 동작은 사용자 직접 확인 필요 (`tests/cases.md` #12) |
 | Noctalia 바 버튼 (`Muse`, 클릭 → Muse 전용 창) | ✅ 설치·활성화 완료, 바에 `Muse` 표시 스크린샷 확인 및 사용자 직접 확인 (2026-12-03) |
 | `qwen2.5:7b-instruct` 모델 | ✅ `ollama pull` 완료 (2026-12-03, ~4.7GB). `qwen2.5-coder:7b`도 이미 있음 |
+| 클라우드 브레인 (v0.2, Antigravity) | ✅ 어댑터 + 데몬 라우팅 + 게이트 통과 + opt-in OFF 기본값 구현 (2026-12-03). `agy -p --output-format stream-json --json-schema`로 도구 호출 하나를 받아 12개 allowlist로 검증. `systemd-run --user agy models`로 로그인 가시성 확인 (데몬이 보는 환경에서는 로그인됨). 라이브 end-to-end는 노트북에서 `cloud_enabled: "true"` 후 Super+A 명령으로 확인 필요 |
 | wofi | ⚠️ 노트북 미설치. dmenu 폴백 코드 적용됨 (wofi → fuzzel → rofi). 대화형 입력창은 Super+A/클릭으로 사용자가 직접 확인 필요. `sudo pacman -S wofi`는 사용자 직접 실행 필요 |
 | 한 번에 설치 (`install.sh`) | ✅ 노트북에서 3회 재실행해 멱등 확인 (2026-12-03, 아래 "테스트한 환경" 참조). Arch 컨테이너에서 의존성 검사·파일 설치 경로 검증. 2회차에서 `pipefail` + `grep -q` 함정 발견 (모델이 있는데도 매번 재-pull) → `ollama show`로 수정 후 3회차에 재-pull 없음 확인 |
 | Waybar 모듈 (`custom/builtinai`) | ⚠️ JSON 출력 5가지 상태 + 실제 노트북 `config.jsonc` 편집·검증 완료. Waybar가 노트북에서 실행 중이 아니라 라이브 렌더링은 미확인 |

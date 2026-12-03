@@ -158,6 +158,22 @@ Hyprland 환경이 보장되지 않기 때문이다).
 - 2026-12-03: dmenu는 wofi → fuzzel → rofi 순으로 폴백한다.
   wofi가 노트북에 없어서(설치는 비밀번호 sudo가 필요해 사용자 몫)
   이미 설치된 fuzzel이 1차 폴백이다.
+- 2026-12-03: v0.2 클라우드 브레인은 Antigravity 먼저 (DryLab v1.1
+  어댑터 포팅 — 실스트림 파서와 로그인 검사 그대로 재사용). 뇌만
+  클라우드다: 도구 호출 하나 또는 짧은 답변을 돌려주고, 실행은
+  데몬이 게이트를 거쳐 한다. opt-in OFF가 기본값이고 로컬 Ollama가
+  최종 폴백이다. 앱은 `agy` 로그인 토큰을 절대 읽지 않는다. 데몬이
+  그래픽 세션에서 돌아서 로그인을 볼 수 있다 (`systemd-run --user
+  agy models`로 확인). Codex/Claude는 DryLab D27 순서대로 뒤에 온다.
+- 2026-12-03: 클라우드 브레인은 채팅+작업 둘 다 한다 (도구 호출만
+  하는 번역기가 아니다). 질문·인사는 텍스트 답변으로 돌려주고
+  (답변은 실행되지 않음), 데스크톱 명령은 도구 호출로 처리한다.
+  "모델이 뭐야" 같은 정체 질문은 뇌 이름 + 실측 모델명으로 직접
+  답한다. 모델은 매 호출마다 `--log-file` + CLI 로그의 override
+  줄에서 실측한다 (스트림에 모델 필드가 없고 `agy models`도
+  기본값을 표시하지 않는다 — 2026-12-03 실측: 헤드리스 호출은
+  Gemini 4 Hydrogen (Medium)을 썼다). 기록은 cloud-brain.jsonl의
+  `model`/`model_slug` + 결과/상태의 `model` 필드.
 - 2026-12-03: 데몬 상태를 `~/.local/share/os-agent/status.json`에 쓴다
   (idle / busy / unavailable). Noctalia 위젯이 2초마다 읽는다.
   상태 파일에는 활성 브레인 이름도 들어간다 (`brain`: config `brain_name`

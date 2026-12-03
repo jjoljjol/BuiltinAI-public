@@ -1,4 +1,4 @@
-# 테스트 매트릭스 — BuiltinAI v0.1 (도구 10개 + 바 위젯 2개 + 설치 2개 = 14개)
+# 테스트 매트릭스 — BuiltinAI v0.1 + v0.2 클라우드 브레인 (도구 10개 + 바 위젯 3개 + 설치 2개 + 클라우드 브레인 5개 = 20개)
 
 노트북에서 실행한다. 각 케이스마다 명령을 `Super+A`로 입력하거나,
 데몬이 없을 때는 `python3 os-agent.py --once "…"`로 실행한다.
@@ -26,6 +26,11 @@
 | 13 | `install.sh` 재실행 (멱등) | 이미 설치된 부분 전부 건너뜀, 데몬·위젯 정상 유지, 설정 파일 변경 없음 | — | `install.sh` 출력의 `[SKIP]` + `systemctl --user is-active os-agent` + 바 위젯 표시 확인 |
 | 14 | (Waybar 모듈) 스크립트 출력 | 상태 5가지(없음·idle·busy·파싱 실패·오래됨)마다 한 줄 JSON 출력, `class`가 `idle`/`busy`/`unavailable` 중 하나 | — | `builtinai-status.py`를 상태 파일 5가지로 실행해 `python3 -m json.tool`로 검증 (Waybar 라이브 렌더링은 Waybar가 뜨는 머신에서 직접 확인) |
 | 15 | (입력창) 프롬프트에 브레인 이름 | Super+A 입력창 프롬프트가 `qwen2.5:7b > ` (dmenu `-p`) | — | 눈으로 확인. `status.json`의 `brain`을 지우면 `BuiltinAI > `로 폴백 |
+| 16 | (클라우드) `--check`에 클라우드 상태 | `os-agent.py --check` 출력에 `Cloud brain: agy ... found`, `login logged_in`, `disabled (opt-in off...)` 표시. `--check` 자체는 클라우드 문제로 실패하지 않음 | — | `python3 os-agent.py --check` 출력 확인 |
+| 17 | (클라우드) opt-in 후 Green 명령 | `config.yaml`에서 `cloud_enabled: "true"`로 바꾸고 데몬 재시작 → Super+A "워크스페이스 목록 보여줘" → 클라우드 뇌가 `list_workspaces` 호출, 바에 `Antigravity` 표시, `cloud-brain.jsonl`에 성공 기록 1줄 | Green | `status.json`의 `brain`이 `Antigravity`, `actions.jsonl` 마지막 항목의 `brain`이 `Antigravity`, `cloud-brain.jsonl` 확인 |
+| 18 | (클라우드) 클라우드 실패 시 로컬 폴백 | `agy` 로그아웃 상태에서(또는 `cloud_enabled: "true"` + agy 미설치) Super+A 명령 → 로컬 모델이 처리하고 결과에 `cloud_fallback` 기록 | — | 결과 JSON에 `cloud_fallback` 존재, `brain`이 로컬 모델명 |
+| 19 | (클라우드) "모델이 뭐야" 정체 질문 | Super+A "모델이 뭐야" → 뇌 이름 + 실측 모델명을 직접 답함. 클라우드 켜짐: "지금 뇌는 Antigravity입니다. 쓰는 모델은 Gemini 4 Hydrogen (Medium)입니다." / 꺼짐: 로컬 모델명. 로컬 모델 호출 없음 (즉답) | — | 결과 JSON의 `brain` + `model` + `reply` 확인. `cloud-brain.jsonl` 마지막 성공 항목의 `model`과 일치 |
+| 20 | (클라우드) 채팅 "안녕" | Super+A "안녕" → 클라우드 뇌의 한국어 인사 답변이 그대로 표시됨. 도구 호출 없음, 폴백 없음 | — | 결과 JSON의 `reply`가 인사말, `done`이 비어 있음, `brain`이 `Antigravity` |
 
 ## 추가 확인 (회귀)
 
