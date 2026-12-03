@@ -98,6 +98,9 @@ ALLOWED_APPS: tuple[str, ...] = tuple(load_config().get("allowed_apps") or _DEFA
 # UWSM on this machine uses `hypr/`, older setups use `hyprland/`),
 # (3) /proc environ of the Hyprland process, (4) `systemctl --user
 # show-environment`.
+# Socket filename varies by Hyprland version/setup: `.hyprland.sock`
+# (older), `.socket.sock` / `.socket2.sock` (Hyprland 0.56 + UWSM).
+# All three are checked in the socket-dir step.
 # ---------------------------------------------------------------------------
 def _proc_environ(pid: int) -> dict[str, str]:
     try:
@@ -142,17 +145,21 @@ def discover_hyprland_env() -> dict[str, str]:
         except OSError:
             continue
         for entry in entries:
-            sock = entry / ".hyprland.sock"
-            try:
-                mode = sock.stat().st_mode
-            except OSError:
-                continue
-            if not stat.S_ISSOCK(mode):
-                continue
-            mtime = sock.stat().st_mtime
-            if mtime > best_mtime:
-                best_mtime = mtime
-                best_sig = entry.name
+            # The three names are alternates for the same session socket;
+            # one hit per entry is enough.
+            for sock_name in (".hyprland.sock", ".socket.sock", ".socket2.sock"):
+                sock = entry / sock_name
+                try:
+                    mode = sock.stat().st_mode
+                except OSError:
+                    continue
+                if not stat.S_ISSOCK(mode):
+                    continue
+                mtime = sock.stat().st_mtime
+                if mtime > best_mtime:
+                    best_mtime = mtime
+                    best_sig = entry.name
+                break
     if best_sig:
         env["HYPRLAND_INSTANCE_SIGNATURE"] = best_sig
         env["XDG_RUNTIME_DIR"] = runtime
