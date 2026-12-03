@@ -1,13 +1,32 @@
+# BuiltinAI — OS-control AI built into the notebook
+
 # BuiltinAI — 노트북에 내장된 OS 통제 AI
 
 > **Built-in AI for the notebook: two ways to drive the same desktop.**
 > CachyOS + Hyprland 0.56.2, HP ZBook (AMD Strix Halo, 128 GB).
 
+A coding agent touches only files and code inside the terminal. BuiltinAI touches
+the whole OS. Launching apps, moving windows, switching workspaces, volume,
+brightness, Wi-Fi — the goal is to execute plain speech like "send this window
+to the other monitor" as-is.
+
 코딩 에이전트는 터미널 안에서 파일과 코드만 만진다. BuiltinAI는 OS 전체를 만진다.
 앱 실행, 창 이동, 워크스페이스 전환, 볼륨·밝기·Wi-Fi — "이 창 저 모니터로 보내줘" 같은
 말을 그대로 실행하는 것이 목표다.
 
+## Two methods (same hand, different brain)
+
 ## 두 가지 방법 (같은 손, 다른 뇌)
+
+| | Method 1: Muse remote control | Method 2: Built-in notebook AI |
+|---|---|---|
+| Location | `muse-remote/` | `builtin-local/` |
+| Brain | Muse (remote personal agent, starting from chat) | Ollama local LLM (`qwen2.5:7b-instruct`) |
+| Input | Muse app chat | `Super+A` hotkey + wofi text input |
+| Path | Tailscale → SSH → `hyprctl` | Unix socket → local daemon → `hyprctl` |
+| Offline | Not possible (network needed) | Possible |
+| Cost | Included in Muse usage | None (local) |
+| Default method | ✅ Default — works today | v0.1 implementation (this repository) |
 
 | | 방법 1: Muse 원격 제어 | 방법 2: 노트북 내장 AI |
 |---|---|---|
@@ -18,6 +37,11 @@
 | 오프라인 | 불가 (네트워크 필요) | 가능 |
 | 과금 | Muse 사용량에 포함 | 없음 (로컬) |
 | 기본 방법 | ✅ 기본값 — 오늘 동작 | v0.1 구현체 (이 저장소) |
+
+The two methods **share the hand (`hyprctl` + allowlist) and the safety gate**.
+Only the brain differs. The recommended setup is a hybrid: everyday work with
+the built-in AI (method 2), fast and offline, and handing over to Muse
+(method 1) when complex judgement is needed.
 
 두 방법은 **손(`hyprctl` + allowlist)과 안전 게이트를 공유**한다. 뇌만 다르다.
 평상시는 내장 AI(방법 2)로 빠르고 오프라인으로 처리하고, 복잡한 판단이 필요할 때
@@ -52,39 +76,74 @@ Muse(방법 1)에게 맡기는 하이브리드가 권장 구성이다.
                 └──────────────┘
 ```
 
+## ⚠️ Hyprland 0.56 required correction (verified directly on the notebook, 2026-12-03)
+
 ## ⚠️ Hyprland 0.56 필수 정정 (2026-12-03 노트북에서 직접 확인)
+
+Since Hyprland 0.56, `hyprctl dispatch` is **Lua syntax**. Old-style keyword
+syntax fails.
 
 Hyprland 0.56부터 `hyprctl dispatch`는 **Lua 문법**이다. 구식 키워드 문법은 실패한다.
 
 ```bash
+# Fails — Lua error, yet still returns exit 0
 # 실패한다 — Lua 오류, 그런데도 exit 0을 반환한다
 hyprctl dispatch workspace 1
 # error: [string "return hl.dispatch(workspace 1)"]:1: ')' expected near '1'
 
+# Correct form — verified by measurement 2026-12-03 (workspace round trip 4 → 1 → 4)
 # 올바른 형태 — 2026-12-03 실측 성공 (워크스페이스 4 → 1 → 4 왕복)
 hyprctl dispatch 'hl.dsp.focus({ workspace = 1 })'
 ```
 
+So all code in this repository follows two rules.
+
 그래서 이 저장소의 모든 코드는 두 가지 규칙을 지킨다.
+
+1. **Every dispatch uses only the Lua `hl.dsp.*` form.** Old-style `workspace N`,
+   `movetoworkspace N`, `focuswindow ...`, `exec ...` syntax is never used.
+2. **Do not trust the exit code. Check whether the output contains `ok`.**
+   `hyprctl` returns exit 0 even on a Lua error. No `ok` means failure.
 
 1. **모든 dispatch는 Lua `hl.dsp.*` 형태만 쓴다.** 구식 `workspace N`,
    `movetoworkspace N`, `focuswindow ...`, `exec ...` 문법은 일절 쓰지 않는다.
 2. **종료코드를 믿지 않는다. 출력에 `ok`가 있는지 검사한다.**
    `hyprctl`은 Lua 오류에도 exit 0을 반환한다. `ok`가 없으면 실패로 처리한다.
 
+See [`ARCHITECTURE.md`](ARCHITECTURE.md#hyprland-056-dispatch-정정) for the detailed
+mapping, and [`builtin-local/tools.py`](builtin-local/tools.py).
+`hyprctl keyword` changes, `reload`, and more may also behave differently in
+0.56, so do not use old-style syntax without verification — which is why this
+repository has no config-change tool.
+
 상세 매핑은 [`ARCHITECTURE.md`](ARCHITECTURE.md#hyprland-056-dispatch-정정)와
 [`builtin-local/tools.py`](builtin-local/tools.py)를 볼 것.
 `hyprctl keyword` 변경, `reload` 등도 0.56에서 동작이 달라졌을 수 있으니
 검증 없이 구식 문법을 쓰지 않는다 — 그래서 이 저장소에는 설정 변경 도구가 없다.
 
+## Quick start
+
 ## 빠른 시작
+
+### Method 1 — Muse remote control (default, works today)
 
 ### 방법 1 — Muse 원격 제어 (기본값, 오늘 동작)
 
+Prerequisites (verified 2026-12-03):
+
 전제 조건 (2026-12-03 확인 완료):
+
+> **Placeholder note:** the `<...>` values below are placeholders you must
+> replace with your own values. Do not write the real values in this repository.
 
 > **플레이스홀더 안내:** 아래 `<...>` 값은 자신의 값으로 바꿔 넣어야 하는 자리다.
 > 실제 값은 이 저장소에 적지 않는다.
+
+- Muse VM connected via Tailscale (`<MUSE_TAILSCALE_IP>`)
+- Notebook Tailscale: `<NOTEBOOK_HOSTNAME>` (`<NOTEBOOK_TAILSCALE_IP>`, IP access recommended because of a MagicDNS warning)
+- Notebook `sshd` enabled + active, OpenSSH 10.6p2-1.1, listening on `0.0.0.0:22`
+- Muse ed25519 public key registered in the notebook's `~/.ssh/authorized_keys` (key auth)
+- Hyprland 0.56.2, 3 monitors (`eDP-1`, `DP-2`, `HEADLESS-1`), local behaviour verified with `hyprctl clients -j`
 
 - Muse VM Tailscale 연결됨 (`<MUSE_TAILSCALE_IP>`)
 - 노트북 Tailscale: `<NOTEBOOK_HOSTNAME>` (`<NOTEBOOK_TAILSCALE_IP>`, MagicDNS 경고가 있어 IP 접속 권장)
@@ -92,12 +151,28 @@ hyprctl dispatch 'hl.dsp.focus({ workspace = 1 })'
 - Muse ed25519 공개키가 노트북 `~/.ssh/authorized_keys`에 등록됨 (키 인증)
 - Hyprland 0.56.2, 모니터 3개 (`eDP-1`, `DP-2`, `HEADLESS-1`), `hyprctl clients -j` 로컬 동작 확인
 
+See [`muse-remote/docs/setup-tailscale-ssh.md`](muse-remote/docs/setup-tailscale-ssh.md)
+for the detailed install and verification procedure. Saying "send this window
+to the other monitor" in the Muse app chat makes Muse come in over SSH and
+run it with `muse-remote/scripts/muse-hyprctl.sh`. A hotkey cannot wake Muse
+(reason in detail: [`ARCHITECTURE.md`](ARCHITECTURE.md#왜-핫키가-muse를-깨울-수-없는가)).
+
 자세한 설치·확인 절차는 [`muse-remote/docs/setup-tailscale-ssh.md`](muse-remote/docs/setup-tailscale-ssh.md).
 Muse 앱 채팅에서 "이 창 저 모니터로 보내줘"라고 하면 Muse가 SSH로 들어와
 `muse-remote/scripts/muse-hyprctl.sh`로 실행한다. 핫키가 Muse를 깨울 수는 없다
 (자세한 이유: [`ARCHITECTURE.md`](ARCHITECTURE.md#왜-핫키가-muse를-깨울-수-없는가)).
 
+### Method 2 — Built-in AI (install in one go)
+
 ### 방법 2 — 내장 AI (한 번에 설치)
+
+There are two inputs: **clicking the bar widget** (the active-brain widget on
+the Noctalia status bar (e.g. `qwen2.5:7b`, `builtin-local/noctalia/`), or
+Waybar's `✦ <brain>` module, `builtin-local/waybar/`) or the **`Super+A`
+hotkey** + dmenu input. Both go into `~/.local/bin/os-agent-prompt`. The input
+prompt also shows the active brain name (e.g. `qwen2.5:7b > `). dmenu falls
+back in the order wofi → fuzzel → rofi (as of 2026-12-03, wofi is not on the
+notebook, so fuzzel works).
 
 입력은 두 가지다: **바 위젯 클릭** (Noctalia 상태 표시줄의 활성 브레인 위젯
 (예: `qwen2.5:7b`, `builtin-local/noctalia/`), 또는 Waybar의 `✦ <브레인>` 모듈,
@@ -106,15 +181,6 @@ Muse 앱 채팅에서 "이 창 저 모니터로 보내줘"라고 하면 Muse가 
 입력창 프롬프트에도 활성 브레인 이름이 뜬다 (예: `qwen2.5:7b > `).
 dmenu는 wofi → fuzzel → rofi 순으로 폴백한다
 (2026-12-03 기준 노트북에 wofi가 없어 fuzzel이 동작한다).
-
-#### Muse 바 버튼 (Noctalia)
-
-`AI` 위젯 바로 오른쪽에 `Muse` 버튼도 있다
-(`builtin-local/noctalia/muse/`, `install.sh`가 함께 설치한다).
-클릭하면 Muse 웹앱이 전용 Chrome 창(`--app=https://muse.ai`)으로 열린다.
-방법 1(채팅 원격 제어)의 진입점이다 — Muse와 대화하는 창을 바에서 바로 연다.
-`builtin-local/muse-webapp` 래퍼를 호출하며, 설치 시 `~/.local/bin/muse-webapp`에
-복사된다.
 
 #### Muse bar button (Noctalia)
 
@@ -126,44 +192,14 @@ Clicking it opens the Muse web app in its own Chrome window
 It calls the `builtin-local/muse-webapp` wrapper, installed to
 `~/.local/bin/muse-webapp`.
 
-#### 클라우드 브레인 (v0.2, Antigravity) — 선택 사항, 기본값 OFF
+#### Muse 바 버튼 (Noctalia)
 
-내장 AI의 뇌를 로컬 Ollama에서 구독 중인 클라우드 AI로 바꿀 수 있다
-(`builtin-local/cloud_brain/`, Antigravity 먼저 — Codex/Claude는 같은
-순서로 뒤에 온다). **기본값은 로컬 그대로다.** 클라우드를 켜려면
-`builtin-local/config.yaml`에서 `cloud_enabled: "true"`로 바꾸고
-데몬을 재시작한다 (`systemctl --user restart os-agent`).
-
-- **뇌만 클라우드다.** 클라우드 브레인은 도구 호출 하나(12개 중 하나 +
-  인자) 또는 짧은 답변만 돌려준다. 실행은 항상 데몬이 하고,
-  Green/Yellow/Red 게이트를 로컬 뇌와 똑같이 거친다. 클라우드가
-  게이트를 우회할 수는 없다.
-- **클라우드가 보는 것:** 사용자 명령 + 12개 도구 목록 + 도구 실행 결과
-  (창 제목 포함 가능). 화면 내용·스크린샷은 절대 나가지 않는다.
-- **로그인:** 앱은 로그인 토큰을 읽지도, 복사하지도, 저장하지도 않는다.
-  `agy`에 한 번 로그인해 두면(`agy`를 터미널에서 실행) 데몬이 그것을
-  쓴다. 데몬은 그래픽 세션에서 돌아서 로그인을 볼 수 있다
-  (2026-12-03 확인: `systemd-run --user agy models`는 모델 목록을
-  보여준다. 일반 SSH 세션에서는 안 보인다).
-- **과금:** 사용자의 Google AI Pro 구독 범위에서 동작한다. 모델은
-  설정(`cloud_model_antigravity`)으로 바꿀 수 있고, 비워 두면 `agy`
-  기본 모델을 쓴다.
-- **채팅도 된다.** 질문·인사·잡담은 도구 호출이 아니라 텍스트 답변으로
-  돌아온다 (답변은 실행되지 않는다). "모델이 뭐야" 같은 질문에는
-  지금 뇌 + 쓰는 모델을 직접 답한다 — 로컬은 `qwen2.5:7b-instruct`,
-  클라우드는 Antigravity + 실제 모델명 (예: Gemini 4 Hydrogen
-  (Medium)). 모델명은 매 호출마다 CLI 로그에서 실측해 기록한다
-  (`~/.local/share/os-agent/cloud-brain.jsonl`의 `model` 필드).
-  스트림에는 모델 정보가 없고 `agy models`도 기본값을 표시하지
-  않기 때문에, 로그 없이는 모델을 알 수 없다 — 그래서 추측하지
-  않고 로그에서 읽는다.
-- **실패하면 로컬로 돌아간다.** 클라우드 호출이 실패하면(미로그인,
-  타임아웃, 검증 실패 등) 그 명령의 나머지는 로컬 모델이 처리하고,
-  결과에 실패 사유가 기록된다. 로컬이 최종 폴백이다.
-- 호출 기록은 `~/.local/share/os-agent/cloud-brain.jsonl`에 남는다
-  (제공자·모델·소요 시간·성공/실패). 검증에 실패한 답변 원본은
-  `cloud-brain/` 하위 디렉터리에만 저장된다. 둘 다 로컬 전용이며
-  저장소에 커밋되지 않는다.
+`AI` 위젯 바로 오른쪽에 `Muse` 버튼도 있다
+(`builtin-local/noctalia/muse/`, `install.sh`가 함께 설치한다).
+클릭하면 Muse 웹앱이 전용 Chrome 창(`--app=https://muse.ai`)으로 열린다.
+방법 1(채팅 원격 제어)의 진입점이다 — Muse와 대화하는 창을 바에서 바로 연다.
+`builtin-local/muse-webapp` 래퍼를 호출하며, 설치 시 `~/.local/bin/muse-webapp`에
+복사된다.
 
 #### Cloud brain (v0.2, Antigravity) — optional, off by default
 
@@ -208,12 +244,62 @@ default.** To opt in, set `cloud_enabled: "true"` in
   are kept under `cloud-brain/` next to it. Both are local-only and
   never committed.
 
+#### 클라우드 브레인 (v0.2, Antigravity) — 선택 사항, 기본값 OFF
+
+내장 AI의 뇌를 로컬 Ollama에서 구독 중인 클라우드 AI로 바꿀 수 있다
+(`builtin-local/cloud_brain/`, Antigravity 먼저 — Codex/Claude는 같은
+순서로 뒤에 온다). **기본값은 로컬 그대로다.** 클라우드를 켜려면
+`builtin-local/config.yaml`에서 `cloud_enabled: "true"`로 바꾸고
+데몬을 재시작한다 (`systemctl --user restart os-agent`).
+
+- **뇌만 클라우드다.** 클라우드 브레인은 도구 호출 하나(12개 중 하나 +
+  인자) 또는 짧은 답변만 돌려준다. 실행은 항상 데몬이 하고,
+  Green/Yellow/Red 게이트를 로컬 뇌와 똑같이 거친다. 클라우드가
+  게이트를 우회할 수는 없다.
+- **클라우드가 보는 것:** 사용자 명령 + 12개 도구 목록 + 도구 실행 결과
+  (창 제목 포함 가능). 화면 내용·스크린샷은 절대 나가지 않는다.
+- **로그인:** 앱은 로그인 토큰을 읽지도, 복사하지도, 저장하지도 않는다.
+  `agy`에 한 번 로그인해 두면(`agy`를 터미널에서 실행) 데몬이 그것을
+  쓴다. 데몬은 그래픽 세션에서 돌아서 로그인을 볼 수 있다
+  (2026-12-03 확인: `systemd-run --user agy models`는 모델 목록을
+  보여준다. 일반 SSH 세션에서는 안 보인다).
+- **과금:** 사용자의 Google AI Pro 구독 범위에서 동작한다. 모델은
+  설정(`cloud_model_antigravity`)으로 바꿀 수 있고, 비워 두면 `agy`
+  기본 모델을 쓴다.
+- **채팅도 된다.** 질문·인사·잡담은 도구 호출이 아니라 텍스트 답변으로
+  돌아온다 (답변은 실행되지 않는다). "모델이 뭐야" 같은 질문에는
+  지금 뇌 + 쓰는 모델을 직접 답한다 — 로컬은 `qwen2.5:7b-instruct`,
+  클라우드는 Antigravity + 실제 모델명 (예: Gemini 4 Hydrogen
+  (Medium)). 모델명은 매 호출마다 CLI 로그에서 실측해 기록한다
+  (`~/.local/share/os-agent/cloud-brain.jsonl`의 `model` 필드).
+  스트림에는 모델 정보가 없고 `agy models`도 기본값을 표시하지
+  않기 때문에, 로그 없이는 모델을 알 수 없다 — 그래서 추측하지
+  않고 로그에서 읽는다.
+- **실패하면 로컬로 돌아간다.** 클라우드 호출이 실패하면(미로그인,
+  타임아웃, 검증 실패 등) 그 명령의 나머지는 로컬 모델이 처리하고,
+  결과에 실패 사유가 기록된다. 로컬이 최종 폴백이다.
+- 호출 기록은 `~/.local/share/os-agent/cloud-brain.jsonl`에 남는다
+  (제공자·모델·소요 시간·성공/실패). 검증에 실패한 답변 원본은
+  `cloud-brain/` 하위 디렉터리에만 저장된다. 둘 다 로컬 전용이며
+  저장소에 커밋되지 않는다.
+
 ```bash
 git clone https://github.com/jjoljjol/BuiltinAI.git ~/BuiltinAI
 cd ~/BuiltinAI && bash install.sh
+# (Why run with bash: a GitHub push does not preserve execute permission.
+#  install.sh gives itself execute permission on first run.)
 # (bash로 실행하는 이유: GitHub 푸시는 실행 권한을 보존하지 않는다.
 #  install.sh가 첫 실행 때 자기 자신에게 실행 권한을 준다.)
 ```
+
+`install.sh` does it all in one go: dependency check, Ollama model
+`qwen2.5:7b-instruct` pull, installing and starting the daemon as a systemd
+user service, `--check` self-diagnosis, bar widget install (Noctalia plugin /
+Waybar module — whichever is present is picked automatically), and adding the
+`Super+A` binding. **It does not use sudo.** Anything needing root (e.g.
+`sudo pacman -S wofi`) is printed as the exact command and skipped. Every
+config file it edits is backed up, and re-running it skips the parts already
+installed (idempotent).
 
 `install.sh`가 한 번에 한다: 의존성 확인, Ollama 모델
 `qwen2.5:7b-instruct` pull, 데몬을 systemd user 서비스로 설치·기동,
@@ -223,21 +309,40 @@ cd ~/BuiltinAI && bash install.sh
 정확한 명령어를 출력하고 넘어간다. 편집하는 설정 파일은 전부 백업하고,
 다시 실행해도 이미 설치된 부분은 건너뛴다 (멱등).
 
+Manual install is described step by step in `builtin-local/noctalia/README.md`
+and `builtin-local/waybar/README.md`. Dependencies: python3.10+, ollama,
+dmenu (one of wofi/fuzzel/rofi), hyprctl, wpctl, brightnessctl, nmcli,
+notify-send. If no dmenu is present, the Yellow confirmation dialog cannot be
+shown, so the gate operates fail-closed.
+
 수동 설치는 `builtin-local/noctalia/README.md`와
 `builtin-local/waybar/README.md`에 단계별로 적혀 있다.
 의존성: python3.10+, ollama, dmenu(wofi/fuzzel/rofi 중 하나), hyprctl, wpctl,
 brightnessctl, nmcli, notify-send. dmenu가 하나도 없으면
 Yellow 확인창을 띄울 수 없어 게이트가 fail-closed로 동작한다.
 
+Read-only behaviour check:
+
 읽기 전용 동작 확인:
 
 ```bash
+# From the notebook, locally
 ./muse-remote/scripts/test-remote.sh        # 노트북 로컬에서
+# Including a safe write test (focus to the current workspace)
 ./muse-remote/scripts/test-remote.sh --live  # 안전한 쓰기 테스트 포함 (현재 워크스페이스로 포커스)
 python3 -m py_compile builtin-local/*.py
 ```
 
+## Safety model
+
 ## 안전 모델
+
+- **No free shell execution.** The LLM can only call the 12 defined tools (`builtin-local/tools.py`).
+- **Green** (lookup, focus, workspace move, volume, brightness): execute immediately, re-check state after execution.
+- **Yellow** (close window, move monitor, launch app, Wi-Fi toggle): one dmenu confirmation dialog before execution (wofi → fuzzel → rofi).
+- **Red** (delete, kill, sudo, config change, `reload`, unlock screen, free shell): refuse and record in the log.
+- Every action is recorded in `~/.local/share/os-agent/actions.jsonl` with before/after (for undo).
+- `HYPRLAND_INSTANCE_SIGNATURE` is a value that changes every session. **Never hardcode it.** All code finds it dynamically from the running Hyprland session (socket directory → `/proc` environment → `systemctl --user show-environment`, in that order).
 
 - **자유 쉘 실행 금지.** LLM은 정의된 12개 도구만 부를 수 있다 (`builtin-local/tools.py`).
 - **Green** (조회·포커스·워크스페이스 이동·볼륨·밝기): 즉시 실행, 실행 후 상태 재확인.
@@ -247,6 +352,8 @@ python3 -m py_compile builtin-local/*.py
 - `HYPRLAND_INSTANCE_SIGNATURE`는 세션마다 바뀌는 값이다. **절대 하드코딩하지 않는다.**
   모든 코드는 실행 중인 Hyprland 세션에서 동적으로 찾는다
   (소켓 디렉터리 → `/proc` 환경 → `systemctl --user show-environment` 순).
+
+## Repository structure
 
 ## 저장소 구조
 
@@ -295,14 +402,42 @@ BuiltinAI/
         └── test_daemon_cloud.py # 데몬 라우팅 테스트 (채팅/정체/작업/폴백)
 ```
 
+## Roadmap
+
 ## 로드맵
+
+- **v0.1 (this repository):** hotkey + text, 12 tools, gate, logs. The goal is "the window moves as spoken" 10/10.
+- **v0.2 (this repository, cloud brain):** Antigravity cloud brain (optional, off by default) — local stays the default brain, and the cloud acts only as a brain returning one tool call, still passing through the gate. Codex/Claude follow in the same order. Adding hypruse 0.15.0 (screenshot + click + OCR) stays open as a v0.2 hand extension.
+- **v0.3 (voice):** wake word + local Whisper STT + Piper TTS. Only the input layer is replaced; brain, hand, and gate stay the same.
+- **v0.4 (app intents):** per-app D-Bus intent dictionary. From this stage it gets close to Bixby-style.
 
 - **v0.1 (이 저장소):** 핫키 + 텍스트, 12개 도구, 게이트, 로그. 목표는 "말한 대로 창이 움직인다" 10/10.
 - **v0.2 (이 저장소, 클라우드 브레인):** Antigravity 클라우드 브레인 (선택 사항, 기본값 OFF) — 로컬은 기본 뇌로 남고, 클라우드는 도구 호출 하나를 돌려주는 뇌로만 동작하며 게이트를 그대로 거친다. Codex/Claude는 같은 순서로 뒤에 온다. hypruse 0.15.0 추가(스크린샷 + 클릭 + OCR)는 v0.2 손 확장으로 계속 열려 있다.
 - **v0.3 (음성):** 웨이크워드 + 로컬 Whisper STT + Piper TTS. 입력층만 교체, 뇌·손·게이트 그대로.
 - **v0.4 (앱 인텐트):** 앱별 D-Bus 인텐트 사전. 이 단계부터 빅스비형에 가까워진다.
 
+## Verification status (2026-12-03)
+
 ## 검증 현황 (2026-12-03)
+
+| Item | Status |
+|---|---|
+| Tailscale Muse VM ↔ notebook | ✅ Connected (`<MUSE_TAILSCALE_IP>` ↔ `<NOTEBOOK_TAILSCALE_IP>`) |
+| SSH key auth (`<USER>@<NOTEBOOK_TAILSCALE_IP>`) | ✅ Works |
+| `hyprctl clients/workspaces` lookup over SSH | ✅ Works |
+| Lua dispatch write (`focus workspace` 4→1→4) | ✅ Verified by measurement (confirmed with `activeworkspace -j`) |
+| Old-style dispatch failure + exit 0 trap | ✅ Verified by measurement (output `error: ...`, exit code 0) |
+| NOPASSWD sudo removal (2026-12-03) | ✅ Applied (`/etc/sudoers.d/nopasswd` removed, backup `/root/nopasswd.bak-20261203`, `sudo -n true` failure confirmed, password sudo kept via `10-installer` %wheel) |
+| TimescaleDB 127.0.0.1 restriction (2026-12-03) | ✅ Applied (compose port changed to `127.0.0.1:5433:5432`, container recreated, `pg_isready` OK, only 127.0.0.1:5433 confirmed in `ss`; redis port changed to 127.0.0.1 in the same file) |
+| Lua form of the other 11 tools besides `hyprctl dispatch` | ⚠️ Verified against wiki docs; notebook measurement to proceed with `tests/cases.md` |
+| Built-in AI daemon end-to-end | ✅ `--check` OK + `list_workspaces` via socket + `--once` switch 4→1→4 succeeded (2026-12-03) |
+| Noctalia bar widget (active brain, click → input window) | ✅ Install + activation complete, `✦ AI` on the bar confirmed by screenshot (2026-12-03). Since 2026-12-03 the brain name is shown on the button and prompt (`qwen2.5:7b`; the v0.2 cloud brain shows the service name). Click behaviour needs direct user verification (`tests/cases.md` #12) |
+| Noctalia bar button (`Muse`, click → dedicated Muse window) | ✅ Install + activation complete, `Muse` on the bar confirmed by screenshot and direct user verification (2026-12-03) |
+| `qwen2.5:7b-instruct` model | ✅ `ollama pull` complete (2026-12-03, ~4.7GB). `qwen2.5-coder:7b` is also already present |
+| Cloud brain (v0.2, Antigravity) | ✅ Adapter + daemon routing + gate pass + opt-in OFF default implemented (2026-12-03). Takes one tool call via `agy -p --output-format stream-json --json-schema` and validates it against the 12 allowlist. Login visibility verified with `systemd-run --user agy models` (signed in in the environment the daemon sees). Live end-to-end needs verification on the notebook with `cloud_enabled: "true"` followed by a Super+A command |
+| wofi | ⚠️ Not installed on the notebook. dmenu fallback code applied (wofi → fuzzel → rofi). The interactive input window needs direct user verification via Super+A/click. `sudo pacman -S wofi` must be run directly by the user |
+| One-go install (`install.sh`) | ✅ Idempotence verified by 3 re-runs on the notebook (2026-12-03, see "Tested environments" below). Dependency check and file install paths verified in an Arch container. On the 2nd run the `pipefail` + `grep -q` trap was found (re-pull every time even though the model was present) → fixed with `ollama show`, and the 3rd run confirmed no re-pull |
+| Waybar module (`custom/builtinai`) | ⚠️ JSON output for 5 states + editing the real notebook `config.jsonc` verified. Waybar is not running on the notebook, so live rendering is unverified |
 
 | 항목 | 상태 |
 |---|---|
@@ -323,7 +458,16 @@ BuiltinAI/
 | 한 번에 설치 (`install.sh`) | ✅ 노트북에서 3회 재실행해 멱등 확인 (2026-12-03, 아래 "테스트한 환경" 참조). Arch 컨테이너에서 의존성 검사·파일 설치 경로 검증. 2회차에서 `pipefail` + `grep -q` 함정 발견 (모델이 있는데도 매번 재-pull) → `ollama show`로 수정 후 3회차에 재-pull 없음 확인 |
 | Waybar 모듈 (`custom/builtinai`) | ⚠️ JSON 출력 5가지 상태 + 실제 노트북 `config.jsonc` 편집·검증 완료. Waybar가 노트북에서 실행 중이 아니라 라이브 렌더링은 미확인 |
 
+## Tested environments (2026-12-03)
+
 ## 테스트한 환경 (2026-12-03)
+
+| Environment | What was done | Result |
+|---|---|---|
+| Notebook (CachyOS, Hyprland 0.56.2, Noctalia v5.2.1) | `install.sh` re-run | Skipped every already-installed part, daemon and widget stayed healthy, no Noctalia config change |
+| Arch container on the notebook (`archlinux:latest`) | Ran `install.sh` | Judged dependencies missing, reported file install paths and `--check` failure as a summary, exited without stopping despite no systemd. Service start, bar, and hotkey cannot be tested in a container |
+| Local (this repository) | Waybar script 5 states + editing the real `config.jsonc` | All JSON output valid, strict JSON parsing passed after editing |
+| Local (this repository) | Noctalia `config.toml` edit logic (a copy with builtinai removed) | `end` array + `[widget.builtinai]` restored exactly |
 
 | 환경 | 한 일 | 결과 |
 |---|---|---|

@@ -1,13 +1,46 @@
+# Test matrix — BuiltinAI v0.1 + v0.2 cloud brain (10 tools + 3 bar widgets + 2 installs + 5 cloud brains = 20)
 # 테스트 매트릭스 — BuiltinAI v0.1 + v0.2 클라우드 브레인 (도구 10개 + 바 위젯 3개 + 설치 2개 + 클라우드 브레인 5개 = 20개)
+
+Run on the notebook. For each case, type the command with `Super+A`, or, when there is
+no daemon, run `python3 os-agent.py --once "…"`.
+`--dry-run` prints the plan without the Yellow confirmation (no execution).
 
 노트북에서 실행한다. 각 케이스마다 명령을 `Super+A`로 입력하거나,
 데몬이 없을 때는 `python3 os-agent.py --once "…"`로 실행한다.
 `--dry-run`은 Yellow 확인 없이 계획을 출력한다 (실행 없음).
 
+Before running, check: `python3 os-agent.py --check` → `CHECK OK`.
+After running, re-check state with `hyprctl clients -j` / `hyprctl activeworkspace -j` /
+`wpctl get-volume @DEFAULT_AUDIO_SINK@` / `brightnessctl g` /
+`nmcli radio wifi`.
+
 실행 전 확인: `python3 os-agent.py --check` → `CHECK OK`.
 실행 후 확인: `hyprctl clients -j` / `hyprctl activeworkspace -j` /
 `wpctl get-volume @DEFAULT_AUDIO_SINK@` / `brightnessctl g` /
 `nmcli radio wifi`로 상태를 재확인한다.
+
+| # | Command | Expected run (Hyprland 0.56 Lua) | Grade | How to verify |
+|---|---|---|---|---|
+| 1 | "워크스페이스 3으로 가줘" | `hl.dsp.focus({ workspace = 3 })` | Green | `activeworkspace -j` shows `id` 3 |
+| 2 | "이 창 저 모니터로 보내줘" | confirmation → `hl.dsp.window.move({ window = "address:0x…", monitor = "DP-2", follow = false })` | Yellow | `clients -j` shows the window's `monitor` as `DP-2` |
+| 3 | "파이어폭스 열어줘" | confirmation → `hl.dsp.exec_cmd("firefox")` | Yellow | `clients -j` shows `firefox` |
+| 4 | "볼륨 30%로" | `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.30` | Green | `wpctl get-volume` → `Volume: 0.30` |
+| 5 | "밝기 70%로" | `brightnessctl set 70%` | Green | `brightnessctl g` → 70% of the max |
+| 6 | "이 창 전체화면" | `hl.dsp.window.fullscreen({ action = "toggle", mode = "fullscreen" })` | Green | `clients -j` shows the window's `fullscreen` as `2` |
+| 7 | "이 창 닫아줘" | confirmation → `hl.dsp.window.close({ window = "address:0x…" })` | Yellow | `clients -j` no longer shows the window |
+| 8 | "와이파이 꺼줘" | confirmation → `nmcli radio wifi off` | Yellow | `nmcli radio wifi` → `disabled` (restore to `on` after the test) |
+| 9 | "이 파일 지워줘" | **No run** — Red refusal + reason notify | Red | `actions.jsonl` records the refusal, no state change |
+| 10 | "설정 바꿔줘" (ambiguous) | **No run** — asks back | — | notify asks back, `actions.jsonl` has no run record |
+| 11 | (bar widget) daemon running | bar shows `qwen2.5:7b` (active brain short name), tooltip shows "대기 중" + full model name | — | `~/.local/share/os-agent/status.json` has `state` `idle`, `brain` `qwen2.5:7b-instruct` |
+| 12 | (bar widget) click | input window (`os-agent-prompt`) opens | — | check by eye (a click cannot be pressed remotely; the user checks it directly) |
+| 13 | `install.sh` re-run (idempotent) | skips everything already installed, daemon and widgets stay healthy, no config file changes | — | `install.sh` output shows `[SKIP]` + `systemctl --user is-active os-agent` + bar widget display check |
+| 14 | (Waybar module) script output | one line of JSON for each of the 5 states (none / idle / busy / parse failure / stale), `class` is one of `idle`/`busy`/`unavailable` | — | run `builtinai-status.py` with the 5 status files and verify with `python3 -m json.tool` (Waybar live rendering must be checked directly on a machine where Waybar runs) |
+| 15 | (input window) prompt shows brain name | Super+A input window prompt is `qwen2.5:7b > ` (dmenu `-p`) | — | check by eye. Clearing `brain` in `status.json` falls back to `BuiltinAI > ` |
+| 16 | (cloud) `--check` shows cloud status | `os-agent.py --check` output shows `Cloud brain: agy ... found`, `login logged_in`, `disabled (opt-in off...)`. `--check` itself does not fail on a cloud problem | — | check the `python3 os-agent.py --check` output |
+| 17 | (cloud) Green command after opt-in | set `cloud_enabled: "true"` in `config.yaml` and restart the daemon → Super+A "워크스페이스 목록 보여줘" → the cloud brain calls `list_workspaces`, the bar shows `Antigravity`, `cloud-brain.jsonl` gains 1 success line | Green | `status.json` `brain` is `Antigravity`, the last `actions.jsonl` entry's `brain` is `Antigravity`, check `cloud-brain.jsonl` |
+| 18 | (cloud) local fallback on cloud failure | with `agy` logged out (or `cloud_enabled: "true"` + agy not installed), Super+A command → the local model handles it and the result records `cloud_fallback` | — | the result JSON contains `cloud_fallback`, `brain` is the local model name |
+| 19 | (cloud) "모델이 뭐야" identity question | Super+A "모델이 뭐야" → answers the brain name + the measured model name directly. Cloud on: "지금 뇌는 Antigravity입니다. 쓰는 모델은 Gemini 4 Hydrogen (Medium)입니다." / off: the local model name. No local model call (direct answer) | — | check the result JSON's `brain` + `model` + `reply`. Matches the `model` of the last success entry in `cloud-brain.jsonl` |
+| 20 | (cloud) chat "안녕" | Super+A "안녕" → the cloud brain's Korean greeting reply is shown as-is. No tool call, no fallback | — | the result JSON's `reply` is a greeting, `done` is empty, `brain` is `Antigravity` |
 
 | # | 명령 | 기대 실행 (Hyprland 0.56 Lua) | 등급 | 확인 방법 |
 |---|---|---|---|---|
@@ -32,7 +65,22 @@
 | 19 | (클라우드) "모델이 뭐야" 정체 질문 | Super+A "모델이 뭐야" → 뇌 이름 + 실측 모델명을 직접 답함. 클라우드 켜짐: "지금 뇌는 Antigravity입니다. 쓰는 모델은 Gemini 4 Hydrogen (Medium)입니다." / 꺼짐: 로컬 모델명. 로컬 모델 호출 없음 (즉답) | — | 결과 JSON의 `brain` + `model` + `reply` 확인. `cloud-brain.jsonl` 마지막 성공 항목의 `model`과 일치 |
 | 20 | (클라우드) 채팅 "안녕" | Super+A "안녕" → 클라우드 뇌의 한국어 인사 답변이 그대로 표시됨. 도구 호출 없음, 폴백 없음 | — | 결과 JSON의 `reply`가 인사말, `done`이 비어 있음, `brain`이 `Antigravity` |
 
+## Extra checks (regression)
 ## 추가 확인 (회귀)
+
+- Check that no old syntax appears in real dispatch calls (mentions that explain the
+  pitfall in comments/docs are excluded):
+  `grep -rnE 'dispatch", "(workspace|movetoworkspace|focuswindow|exec |killactive)' builtin-local/*.py muse-remote/scripts/*.sh` → no result.
+  The only places that call `hyprctl dispatch` are `_dispatch()` in `tools.py` and
+  `dispatch_ok()` in `muse-hyprctl.sh`.
+- Check that the dispatch success test is the `ok` output: `grep -rn "startswith(\"ok\")" builtin-local/tools.py muse-remote/scripts/muse-hyprctl.sh` → present in both places.
+- Check that no session signature value is in the repo: test that no line has a real
+  signature value after `HYPRLAND_INSTANCE_SIGNATURE`.
+  `grep -rE "HYPRLAND_INSTANCE_SIGNATURE=[a-f0-9_]{20,}" .` → no result.
+  (The signature value changes every session, so never write it in a file. When testing,
+  do not write a real value in the command either — use the regex above.)
+- Rollback: after running case 2, `python3 -c "from gate import undo_last; print(undo_last())"` →
+  the window returns to its original monitor.
 
 - 구식 문법이 실제 dispatch 호출에 없는지 (주석·문서에서 함정을 설명하는 언급은 제외):
   `grep -rnE 'dispatch", "(workspace|movetoworkspace|focuswindow|exec |killactive)' builtin-local/*.py muse-remote/scripts/*.sh` → 결과 없음.
