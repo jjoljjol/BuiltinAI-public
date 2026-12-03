@@ -54,12 +54,31 @@ noctalia msg config-reload
   "데몬이 실행 중이 아닙니다"라고 알린다.
   `systemctl --user start os-agent`로 데몬을 켠다.
 
+## Muse 버튼
+
+`AI` 위젯 바로 오른쪽에 `Muse` 버튼이 있다
+(`builtin-local/noctalia/muse/`). 정적 런처다: 클릭하면
+`~/.local/bin/muse-webapp`을 실행해 Muse 웹앱을 전용 Chrome 창
+(`--app=https://muse.ai`)으로 연다. 방법 1(채팅 원격 제어)의 진입점이다.
+
+설치는 `install.sh`가 builtinai 플러그인과 함께 자동으로 한다
+(래퍼 복사 + 플러그인 활성화 + 바에 `"muse"` 추가).
+수동 설치는 builtinai와 같은 순서다: 플러그인 복사
+(`cp -r .../muse ~/.config/noctalia/plugins/muse`), 소스는 이미 등록된
+`builtinai-local`을 쓴다, `noctalia msg plugins enable jjoljjol/muse`,
+`[bar.default]` end 배열에서 `"builtinai"` 바로 뒤에 `"muse"` 추가 +
+`[widget.muse]` (`type = "jjoljjol/muse:button"`) 추가,
+`noctalia msg config-reload`.
+
 ## 파일
 
 ```
 builtin-local/noctalia/
 ├── README.md                  # 이 파일
-└── builtinai/
-    ├── plugin.toml            # 매니페스트 (id jjoljjol/builtinai, API 24)
-    └── widget.luau            # 2초마다 status.json을 읽어 표시
+├── builtinai/
+│   ├── plugin.toml            # 매니페스트 (id jjoljjol/builtinai, API 24)
+│   └── widget.luau            # 2초마다 status.json을 읽어 표시
+└── muse/
+    ├── plugin.toml            # 매니페스트 (id jjoljjol/muse, API 24)
+    └── widget.luau            # 정적 런처: 클릭 → Muse 웹앱 전용 창
 ```

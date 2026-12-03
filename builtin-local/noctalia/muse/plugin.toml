@@ -1,0 +1,16 @@
+id = "jjoljjol/muse"
+name = "Muse"
+version = "0.1.0"
+plugin_api = 24
+author = "jjoljjol"
+license = "Apache-2.0"
+icon = "message-circle"
+description = "Muse web app launcher in the Noctalia bar. Click to open the Muse window."
+
+[[widget]]
+id = "button"
+entry = "widget.luau"
+
+  # Left click opens the Muse web app (same Exec as muse.desktop).
+  [widget.actions]
+  left = "exec $HOME/.local/bin/muse-webapp"

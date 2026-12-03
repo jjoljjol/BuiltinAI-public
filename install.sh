@@ -11,8 +11,9 @@
 #   2. Starts Ollama if needed and pulls qwen2.5:7b-instruct if missing.
 #   3. Installs os-agent-prompt to ~/.local/bin/ and os-agent.service to
 #      ~/.config/systemd/user/, enables and starts the daemon, runs --check.
-#   4. Installs the bar widget: Noctalia plugin if Noctalia is present,
-#      Waybar module if a Waybar config exists (or both).
+#   4. Installs the bar widgets: Noctalia plugins (BuiltinAI status + Muse
+#      launcher) if Noctalia is present, Waybar module if a Waybar config
+#      exists (or both).
 #   5. Adds the Super+A Hyprland binding if it is not there yet.
 #
 # What it does NOT do:
@@ -270,6 +271,90 @@ PYEOF
             need "Noctalia config edit failed — backup restored; add the widget manually (see builtin-local/noctalia/README.md)"
         fi
     fi
+    # --- Muse bar button (jjoljjol/muse) — same pattern as builtinai above.
+    if [ ! -f "$REPO_DIR/builtin-local/noctalia/muse/plugin.toml" ] || \
+       [ ! -f "$REPO_DIR/builtin-local/noctalia/muse/widget.luau" ] || \
+       [ ! -f "$REPO_DIR/builtin-local/muse-webapp" ]; then
+        need "Muse plugin files missing in the repo clone (builtin-local/noctalia/muse/, builtin-local/muse-webapp)"
+    else
+        cp "$REPO_DIR/builtin-local/muse-webapp" "$HOME/.local/bin/muse-webapp"
+        chmod +x "$HOME/.local/bin/muse-webapp"
+        ok "installed ~/.local/bin/muse-webapp"
+        if ! have google-chrome-stable; then
+            need "google-chrome-stable not found — the Muse button needs Chrome: sudo pacman -S google-chrome"
+        fi
+        mkdir -p "$HOME/.config/noctalia/plugins/muse"
+        cp -r "$REPO_DIR/builtin-local/noctalia/muse/." "$HOME/.config/noctalia/plugins/muse/"
+        ok "Noctalia plugin files copied (muse)"
+        if noctalia_msg plugins list 2>/dev/null | grep "jjoljjol/muse.*enabled" >/dev/null; then
+            skip "Noctalia plugin jjoljjol/muse already enabled"
+        elif noctalia_msg plugins enable jjoljjol/muse >/dev/null 2>&1; then
+            ok "Noctalia plugin jjoljjol/muse enabled"
+        else
+            need "could not enable the Noctalia plugin — run: noctalia msg plugins enable jjoljjol/muse"
+        fi
+        if grep -q '"muse"' "$NOCTALIA_CFG" && grep -q '^\[widget\.muse\]' "$NOCTALIA_CFG"; then
+            skip "Noctalia config already has the muse widget"
+        else
+            backup_file "$NOCTALIA_CFG"
+            if python3 - "$NOCTALIA_CFG" <<'PYEOF'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+lines = text.splitlines(keepends=True)
+# Insert "muse" right after "builtinai" in the [bar.default] end array.
+# If there is no "builtinai" entry, insert it first (same fallback as the
+# builtinai edit). Fall back to the first end = [ line if there is no
+# [bar.default] section.
+in_default = False
+saw_section = False
+target = None
+for i, line in enumerate(lines):
+    s = line.strip()
+    if s.startswith("[") and s.endswith("]"):
+        in_default = (s == "[bar.default]")
+        if in_default:
+            saw_section = True
+        continue
+    if (in_default or not saw_section) and s.startswith("end") and "=" in s and "[" in s:
+        target = i
+        break
+if target is None:
+    print("no end = [ array found in noctalia config", file=sys.stderr)
+    sys.exit(1)
+line = lines[target]
+if '"muse"' not in line:
+    j = line.index("[")
+    k = line.index("]", j)
+    inner = line[j + 1:k]
+    stripped = inner.strip()
+    if not stripped:
+        new_inner = ' "muse" '
+    else:
+        items = [p.strip() for p in stripped.split(",")]
+        if '"builtinai"' in items:
+            items.insert(items.index('"builtinai"') + 1, '"muse"')
+        else:
+            items.insert(0, '"muse"')
+        new_inner = " " + ", ".join(items) + " "
+    lines[target] = line[:j + 1] + new_inner + line[k:]
+if "[widget.muse]" not in text:
+    lines.append('\n[widget.muse]\ntype = "jjoljjol/muse:button"\n')
+open(path, "w", encoding="utf-8").write("".join(lines))
+PYEOF
+            then
+                if grep -q '"muse"' "$NOCTALIA_CFG" && grep -q '^\[widget\.muse\]' "$NOCTALIA_CFG"; then
+                    ok "Noctalia config updated (muse widget added to the bar)"
+                else
+                    cp "$LAST_BACKUP" "$NOCTALIA_CFG"
+                    need "Noctalia config edit did not take — backup restored; add the widget manually (see builtin-local/noctalia/README.md)"
+                fi
+            else
+                cp "$LAST_BACKUP" "$NOCTALIA_CFG"
+                need "Noctalia config edit failed — backup restored; add the widget manually (see builtin-local/noctalia/README.md)"
+            fi
+        fi
+    fi
     if noctalia_msg config-reload >/dev/null 2>&1; then
         ok "Noctalia config reloaded"
     else
@@ -462,4 +547,5 @@ say "  1. Press Super+A (or click the AI widget in the bar) and type a command,"
 say "     e.g. \"워크스페이스 목록 보여줘\""
 say "  2. systemctl --user status os-agent"
 say "  3. python3 $REPO_DIR/builtin-local/os-agent.py --check"
+say "  4. Click the Muse button in the bar (right of the AI button) — a dedicated Muse window opens"
 say "Re-run ./install.sh any time — it skips what is already installed."

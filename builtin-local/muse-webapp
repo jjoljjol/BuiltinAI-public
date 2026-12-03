@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Muse web-app launcher — opens muse.ai in its own Chrome app window.
+# Used by the Noctalia bar button (jjoljjol/muse). Same Exec as muse.desktop.
+exec /usr/bin/google-chrome-stable --app=https://muse.ai
