@@ -11,9 +11,14 @@ Waybar용 모듈은 만들지 않는다.
 - 바 오른쪽에 `AI` 위젯이 뜬다. 데몬 상태는
   `~/.local/share/os-agent/status.json`에서 읽는다
   (데몬 `os-agent.py`가 상태가 바뀔 때마다 쓴다).
-- `AI` + sparkles: 대기 중. `AI…` + loader: 명령 실행 중.
-  `AI !` + alert-circle: 데몬이 안 떠 있거나 상태 파일이 오래됨.
-- **클릭하면 입력창(`os-agent-prompt`)이 열린다.**
+  버튼에는 **활성 브레인 이름**이 뜬다 (짧은 형태: `qwen2.5:7b-instruct` →
+  `qwen2.5:7b`, 서비스명은 그대로, 예: `Antigravity`). 데몬이 상태 파일의
+  `brain` 필드에 쓴 이름이다 (config `brain_name` 지정, 없으면 모델명).
+- `<브레인>` + sparkles: 대기 중. `<브레인>…` + loader: 명령 실행 중.
+  `<브레인> !` + alert-circle: 데몬이 안 떠 있거나 상태 파일이 오래됨.
+  브레인을 모르면 `AI`로 표시한다.
+- **클릭하면 입력창(`os-agent-prompt`)이 열린다.** 입력창 프롬프트에도
+  브레인 이름이 뜬다 (예: `qwen2.5:7b > `).
   핫키 `Super+A`는 그대로 두 번째 진입점으로 남는다.
 - 마우스를 올리면 마지막 실행 결과가 툴팁에 보인다.
 

@@ -160,3 +160,5 @@ Hyprland 환경이 보장되지 않기 때문이다).
   이미 설치된 fuzzel이 1차 폴백이다.
 - 2026-12-03: 데몬 상태를 `~/.local/share/os-agent/status.json`에 쓴다
   (idle / busy / unavailable). Noctalia 위젯이 2초마다 읽는다.
+  상태 파일에는 활성 브레인 이름도 들어간다 (`brain`: config `brain_name`
+  지정, 없으면 모델명; 바 버튼과 입력창 프롬프트가 이 이름을 표시한다).

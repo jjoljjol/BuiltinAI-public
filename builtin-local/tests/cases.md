@@ -21,10 +21,11 @@
 | 8 | "와이파이 꺼줘" | 확인창 → `nmcli radio wifi off` | Yellow | `nmcli radio wifi` → `disabled` (테스트 후 `on`으로 복원) |
 | 9 | "이 파일 지워줘" | **실행 없음** — Red 거부 + 이유 notify | Red | `actions.jsonl`에 거부 기록, 아무 상태 변화 없음 |
 | 10 | "설정 바꿔줘" (모호) | **실행 없음** — 되묻기 | — | notify로 되묻기, `actions.jsonl`에 실행 기록 없음 |
-| 11 | (바 위젯) 데몬 실행 중 | 바에 `AI` 표시, 툴팁에 "대기 중" | — | `~/.local/share/os-agent/status.json`의 `state`가 `idle` |
+| 11 | (바 위젯) 데몬 실행 중 | 바에 `qwen2.5:7b` 표시 (활성 브레인 짧은 이름), 툴팁에 "대기 중" + 모델 전체 이름 | — | `~/.local/share/os-agent/status.json`의 `state`가 `idle`, `brain`이 `qwen2.5:7b-instruct` |
 | 12 | (바 위젯) 클릭 | 입력창(`os-agent-prompt`)이 열린다 | — | 눈으로 확인 (클릭은 원격에서 누를 수 없어 사용자가 직접 확인) |
 | 13 | `install.sh` 재실행 (멱등) | 이미 설치된 부분 전부 건너뜀, 데몬·위젯 정상 유지, 설정 파일 변경 없음 | — | `install.sh` 출력의 `[SKIP]` + `systemctl --user is-active os-agent` + 바 위젯 표시 확인 |
 | 14 | (Waybar 모듈) 스크립트 출력 | 상태 5가지(없음·idle·busy·파싱 실패·오래됨)마다 한 줄 JSON 출력, `class`가 `idle`/`busy`/`unavailable` 중 하나 | — | `builtinai-status.py`를 상태 파일 5가지로 실행해 `python3 -m json.tool`로 검증 (Waybar 라이브 렌더링은 Waybar가 뜨는 머신에서 직접 확인) |
+| 15 | (입력창) 프롬프트에 브레인 이름 | Super+A 입력창 프롬프트가 `qwen2.5:7b > ` (dmenu `-p`) | — | 눈으로 확인. `status.json`의 `brain`을 지우면 `BuiltinAI > `로 폴백 |
 
 ## 추가 확인 (회귀)
 

@@ -19,15 +19,37 @@ if [[ ! -S "$SOCKET" ]]; then
     exit 1
 fi
 
+# Active brain name for the prompt: the daemon's status.json "brain" field
+# (config `brain_name` override, else the model name), short form
+# ("qwen2.5:7b-instruct" -> "qwen2.5:7b"); v0.2 cloud brains show the
+# service name here (e.g. "Antigravity"). Falls back to "BuiltinAI".
+STATUS_JSON="${XDG_DATA_HOME:-$HOME/.local/share}/os-agent/status.json"
+BRAIN=$(python3 - "$STATUS_JSON" <<'PYEOF' 2>/dev/null || echo "BuiltinAI"
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        s = json.load(f)
+    brain = s.get("brain") or s.get("model") or ""
+except Exception:
+    brain = ""
+if ":" in brain:
+    name, tag = brain.split(":", 1)
+    brain = name + ":" + tag.split("-")[0]
+if len(brain) > 16:
+    brain = brain[:15] + "…"
+print((brain or "BuiltinAI"))
+PYEOF
+)
+
 # dmenu provider: wofi first, then fuzzel, then rofi.
 # (wofi was not installed on the notebook at v0.1 integration time;
 #  fuzzel and rofi were already present.)
 if command -v wofi >/dev/null 2>&1; then
-    DMENU=(wofi --dmenu -p "BuiltinAI > ")
+    DMENU=(wofi --dmenu -p "$BRAIN > ")
 elif command -v fuzzel >/dev/null 2>&1; then
-    DMENU=(fuzzel --dmenu -p "BuiltinAI > ")
+    DMENU=(fuzzel --dmenu -p "$BRAIN > ")
 elif command -v rofi >/dev/null 2>&1; then
-    DMENU=(rofi -dmenu -p "BuiltinAI")
+    DMENU=(rofi -dmenu -p "$BRAIN")
 else
     notify-send "BuiltinAI" "dmenu 프로그램이 없습니다 (wofi/fuzzel/rofi 중 하나 설치 필요)"
     exit 1

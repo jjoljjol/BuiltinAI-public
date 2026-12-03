@@ -2,11 +2,15 @@
 
 Noctalia를 쓰지 않고 **Waybar**를 쓰는 머신용 상태 모듈이다.
 데몬 상태(`~/.local/share/os-agent/status.json`)를 2초마다 읽어
-바에 `✦ AI`를 표시한다. Noctalia 위젯과 표시 규칙이 같다.
+바에 `✦ <브레인>`을 표시한다. Noctalia 위젯과 표시 규칙이 같다.
+버튼에는 **활성 브레인 이름**이 뜬다 (짧은 형태: `qwen2.5:7b-instruct` →
+`qwen2.5:7b`, 서비스명은 그대로, 예: `Antigravity`). 데몬이 상태 파일의
+`brain` 필드에 쓴 이름이다 (config `brain_name` 지정, 없으면 모델명).
 
-- `✦ AI` — 대기 중 (idle). 툴팁에 마지막 실행 결과 표시.
-- `✦ AI…` — 명령 실행 중 (busy).
-- `✦ AI !` — 데몬이 안 떠 있거나 상태 파일이 120초보다 오래됨 (unavailable).
+- `✦ qwen2.5:7b` — 대기 중 (idle). 툴팁에 마지막 실행 결과 표시.
+- `✦ qwen2.5:7b…` — 명령 실행 중 (busy).
+- `✦ qwen2.5:7b !` — 데몬이 안 떠 있거나 상태 파일이 120초보다 오래됨 (unavailable).
+  브레인을 모르면 `AI`로 표시한다.
 - **클릭하면 입력창(`os-agent-prompt`)이 열린다.**
   `Super+A` 핫키는 그대로 두 번째 진입점이다.
 
@@ -17,7 +21,7 @@ Noctalia를 쓰지 않고 **Waybar**를 쓰는 머신용 상태 모듈이다.
 `style.css`에 스타일 추가, 편집 전 백업 포함).
 
 ```bash
-git clone https://github.com/jjoljjol/BuiltinAI-public.git ~/BuiltinAI
+git clone https://github.com/jjoljjol/BuiltinAI.git ~/BuiltinAI
 cd ~/BuiltinAI && bash install.sh
 ```
 
@@ -39,12 +43,12 @@ pkill -SIGUSR2 -x waybar
 
 ## 확인
 
-- 바에 `✦ AI`가 보이면 성공.
+- 바에 `✦ qwen2.5:7b`가 보이면 성공 (활성 브레인 이름).
 - 안 보이면 스크립트를 직접 실행해 본다. 한 줄 JSON이 나와야 한다.
 
 ```bash
 ~/.config/waybar/builtinai-status.py
-# {"text": "✦ AI", "tooltip": "BuiltinAI — 대기 중. ...", "class": "idle"}
+# {"text": "✦ qwen2.5:7b", "tooltip": "qwen2.5:7b-instruct — 대기 중. ...", "class": "idle"}
 ```
 
 - `{"class": "unavailable"}`이면 데몬 문제다.

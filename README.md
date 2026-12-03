@@ -99,10 +99,11 @@ Muse 앱 채팅에서 "이 창 저 모니터로 보내줘"라고 하면 Muse가 
 
 ### 방법 2 — 내장 AI (한 번에 설치)
 
-입력은 두 가지다: **바 위젯 클릭** (Noctalia 상태 표시줄의 `AI` 위젯,
-`builtin-local/noctalia/`, 또는 Waybar의 `✦ AI` 모듈,
+입력은 두 가지다: **바 위젯 클릭** (Noctalia 상태 표시줄의 활성 브레인 위젯
+(예: `qwen2.5:7b`, `builtin-local/noctalia/`), 또는 Waybar의 `✦ <브레인>` 모듈,
 `builtin-local/waybar/`) 또는 **`Super+A` 핫키** + dmenu 입력.
 둘 다 `~/.local/bin/os-agent-prompt`로 들어간다.
+입력창 프롬프트에도 활성 브레인 이름이 뜬다 (예: `qwen2.5:7b > `).
 dmenu는 wofi → fuzzel → rofi 순으로 폴백한다
 (2026-12-03 기준 노트북에 wofi가 없어 fuzzel이 동작한다).
 
@@ -126,7 +127,7 @@ It calls the `builtin-local/muse-webapp` wrapper, installed to
 `~/.local/bin/muse-webapp`.
 
 ```bash
-git clone https://github.com/jjoljjol/BuiltinAI-public.git ~/BuiltinAI
+git clone https://github.com/jjoljjol/BuiltinAI.git ~/BuiltinAI
 cd ~/BuiltinAI && bash install.sh
 # (bash로 실행하는 이유: GitHub 푸시는 실행 권한을 보존하지 않는다.
 #  install.sh가 첫 실행 때 자기 자신에게 실행 권한을 준다.)
@@ -191,7 +192,7 @@ BuiltinAI/
     │   ├── README.md            # 설치: 플러그인 복사 → 소스 등록 → 활성화 → 바에 추가
     │   ├── builtinai/
     │   │   ├── plugin.toml      # 매니페스트 (id jjoljjol/builtinai)
-    │   │   └── widget.luau      # 2초마다 status.json을 읽어 AI 상태 표시
+    │   │   └── widget.luau      # 2초마다 status.json을 읽어 활성 브레인 이름 + 상태 표시
     │   └── muse/
     │       ├── plugin.toml      # 매니페스트 (id jjoljjol/muse)
     │       └── widget.luau      # 정적 런처: 클릭 → Muse 웹앱 전용 창
@@ -224,7 +225,7 @@ BuiltinAI/
 | TimescaleDB 127.0.0.1 제한 (2026-12-03) | ✅ 적용 (컴포즈 포트 `127.0.0.1:5433:5432`로 변경, 컨테이너 재생성, `pg_isready` 정상, `ss`에서 127.0.0.1:5433만 확인; redis 포트도 같은 파일에서 127.0.0.1로 변경) |
 | `hyprctl dispatch` 외 11개 도구의 Lua 형태 | ⚠️ 위키 문서로 확인, 노트북 실측은 `tests/cases.md`로 진행 예정 |
 | 내장 AI 데몬 end-to-end | ✅ `--check` OK + 소켓 경유 `list_workspaces` + `--once` switch 4→1→4 성공 (2026-12-03) |
-| Noctalia 바 위젯 (`AI`, 클릭 → 입력창) | ✅ 설치·활성화 완료, 바에 `✦ AI` 표시 스크린샷 확인 (2026-12-03). 클릭 동작은 사용자 직접 확인 필요 (`tests/cases.md` #12) |
+| Noctalia 바 위젯 (활성 브레인, 클릭 → 입력창) | ✅ 설치·활성화 완료, 바에 `✦ AI` 표시 스크린샷 확인 (2026-12-03). 2026-12-03부터 버튼·프롬프트에 브레인 이름 표시 (`qwen2.5:7b`, v0.2 클라우드 브레인은 서비스명). 클릭 동작은 사용자 직접 확인 필요 (`tests/cases.md` #12) |
 | Noctalia 바 버튼 (`Muse`, 클릭 → Muse 전용 창) | ✅ 설치·활성화 완료, 바에 `Muse` 표시 스크린샷 확인 및 사용자 직접 확인 (2026-12-03) |
 | `qwen2.5:7b-instruct` 모델 | ✅ `ollama pull` 완료 (2026-12-03, ~4.7GB). `qwen2.5-coder:7b`도 이미 있음 |
 | wofi | ⚠️ 노트북 미설치. dmenu 폴백 코드 적용됨 (wofi → fuzzel → rofi). 대화형 입력창은 Super+A/클릭으로 사용자가 직접 확인 필요. `sudo pacman -S wofi`는 사용자 직접 실행 필요 |

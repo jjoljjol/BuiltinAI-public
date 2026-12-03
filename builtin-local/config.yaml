@@ -7,6 +7,11 @@ ollama_url: "http://127.0.0.1:11434"
 # Tool-calling model. Must be pulled first: ollama pull qwen2.5:7b-instruct
 model: "qwen2.5:7b-instruct"
 
+# Optional display name for the active brain (bar button + prompt).
+# If unset, the model name above is used. v0.2 cloud brains set this to
+# the service name, e.g. brain_name: "Antigravity"
+# brain_name: "Antigravity"
+
 # Unix socket the daemon listens on (~ expands to $HOME).
 socket_path: "~/.local/share/os-agent/socket"
 # Append-only action log (before/after snapshots for undo).

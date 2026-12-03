@@ -44,6 +44,10 @@ LOG_PATH = Path(CONFIG["log_path"]).expanduser()
 STATUS_PATH = Path(CONFIG.get("status_path", "~/.local/share/os-agent/status.json")).expanduser()
 OLLAMA_URL = str(CONFIG["ollama_url"]).rstrip("/")
 MODEL = str(CONFIG["model"])
+# Display name of the active brain (bar button + prompt). Optional
+# `brain_name` override in config.yaml wins; otherwise the model name.
+# v0.2 cloud brains write the service name here (e.g. "Antigravity").
+BRAIN = str(CONFIG.get("brain_name") or MODEL)
 MAX_ROUNDS = int(CONFIG["max_tool_rounds"])
 
 
@@ -52,12 +56,17 @@ def write_status(state: str, detail: str = "", last_input: str = "", last_result
 
     state: "idle" | "busy" | "unavailable". Best-effort: never raises,
     so a status write can never break a command.
+    "brain" is the active brain's display name (config `brain_name`
+    override, else the model name); the widget and prompt show it so
+    the user sees what they are talking to. "model" is kept for
+    backward compatibility.
     """
     try:
         STATUS_PATH.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "state": state,
             "model": MODEL,
+            "brain": BRAIN,
             "detail": detail,
             "last_input": (last_input or "")[:120],
             "last_result": (last_result or "")[:200],
