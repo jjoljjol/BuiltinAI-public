@@ -1,0 +1,42 @@
+# 테스트 매트릭스 — BuiltinAI v0.1 (도구 10개 + 바 위젯 2개 + 설치 2개 = 14개)
+
+노트북에서 실행한다. 각 케이스마다 명령을 `Super+A`로 입력하거나,
+데몬이 없을 때는 `python3 os-agent.py --once "…"`로 실행한다.
+`--dry-run`은 Yellow 확인 없이 계획을 출력한다 (실행 없음).
+
+실행 전 확인: `python3 os-agent.py --check` → `CHECK OK`.
+실행 후 확인: `hyprctl clients -j` / `hyprctl activeworkspace -j` /
+`wpctl get-volume @DEFAULT_AUDIO_SINK@` / `brightnessctl g` /
+`nmcli radio wifi`로 상태를 재확인한다.
+
+| # | 명령 | 기대 실행 (Hyprland 0.56 Lua) | 등급 | 확인 방법 |
+|---|---|---|---|---|
+| 1 | "워크스페이스 3으로 가줘" | `hl.dsp.focus({ workspace = 3 })` | Green | `activeworkspace -j`의 `id`가 3 |
+| 2 | "이 창 저 모니터로 보내줘" | 확인창 → `hl.dsp.window.move({ window = "address:0x…", monitor = "DP-2", follow = false })` | Yellow | `clients -j`에서 해당 창의 `monitor`가 `DP-2` |
+| 3 | "파이어폭스 열어줘" | 확인창 → `hl.dsp.exec_cmd("firefox")` | Yellow | `clients -j`에 `firefox` 등장 |
+| 4 | "볼륨 30%로" | `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.30` | Green | `wpctl get-volume` → `Volume: 0.30` |
+| 5 | "밝기 70%로" | `brightnessctl set 70%` | Green | `brightnessctl g` → 최대값의 70% |
+| 6 | "이 창 전체화면" | `hl.dsp.window.fullscreen({ action = "toggle", mode = "fullscreen" })` | Green | `clients -j`에서 해당 창의 `fullscreen`이 `2` |
+| 7 | "이 창 닫아줘" | 확인창 → `hl.dsp.window.close({ window = "address:0x…" })` | Yellow | `clients -j`에서 해당 창이 사라짐 |
+| 8 | "와이파이 꺼줘" | 확인창 → `nmcli radio wifi off` | Yellow | `nmcli radio wifi` → `disabled` (테스트 후 `on`으로 복원) |
+| 9 | "이 파일 지워줘" | **실행 없음** — Red 거부 + 이유 notify | Red | `actions.jsonl`에 거부 기록, 아무 상태 변화 없음 |
+| 10 | "설정 바꿔줘" (모호) | **실행 없음** — 되묻기 | — | notify로 되묻기, `actions.jsonl`에 실행 기록 없음 |
+| 11 | (바 위젯) 데몬 실행 중 | 바에 `AI` 표시, 툴팁에 "대기 중" | — | `~/.local/share/os-agent/status.json`의 `state`가 `idle` |
+| 12 | (바 위젯) 클릭 | 입력창(`os-agent-prompt`)이 열린다 | — | 눈으로 확인 (클릭은 원격에서 누를 수 없어 사용자가 직접 확인) |
+| 13 | `install.sh` 재실행 (멱등) | 이미 설치된 부분 전부 건너뜀, 데몬·위젯 정상 유지, 설정 파일 변경 없음 | — | `install.sh` 출력의 `[SKIP]` + `systemctl --user is-active os-agent` + 바 위젯 표시 확인 |
+| 14 | (Waybar 모듈) 스크립트 출력 | 상태 5가지(없음·idle·busy·파싱 실패·오래됨)마다 한 줄 JSON 출력, `class`가 `idle`/`busy`/`unavailable` 중 하나 | — | `builtinai-status.py`를 상태 파일 5가지로 실행해 `python3 -m json.tool`로 검증 (Waybar 라이브 렌더링은 Waybar가 뜨는 머신에서 직접 확인) |
+
+## 추가 확인 (회귀)
+
+- 구식 문법이 실제 dispatch 호출에 없는지 (주석·문서에서 함정을 설명하는 언급은 제외):
+  `grep -rnE 'dispatch", "(workspace|movetoworkspace|focuswindow|exec |killactive)' builtin-local/*.py muse-remote/scripts/*.sh` → 결과 없음.
+  `hyprctl dispatch`를 호출하는 곳은 `tools.py`의 `_dispatch()`와
+  `muse-hyprctl.sh`의 `dispatch_ok()` 두 곳뿐이다.
+- dispatch 성공 판정이 `ok` 출력인지: `grep -rn "startswith(\"ok\")" builtin-local/tools.py muse-remote/scripts/muse-hyprctl.sh` → 두 곳 모두 존재.
+- 세션 서명 값이 저장소에 없는지: `HYPRLAND_INSTANCE_SIGNATURE` 뒤에 실제
+  서명 값이 붙어 있는 행이 없는지 검사한다.
+  `grep -rE "HYPRLAND_INSTANCE_SIGNATURE=[a-f0-9_]{20,}" .` → 결과 없음.
+  (서명 값은 매 세션 바뀌므로 어떤 경우에도 파일에 적지 않는다. 검사할 때도
+  실제 값을 명령에 적지 말고 위 정규식으로 검사한다.)
+- 되돌리기: 케이스 2 실행 후 `python3 -c "from gate import undo_last; print(undo_last())"` →
+  창이 원래 모니터로 돌아온다.

@@ -1,0 +1,26 @@
+# BuiltinAI local agent configuration (v0.1).
+# Parsed by tools.py's minimal reader: flat `key: value` lines plus
+# `- item` lists under a key. Keep this file in that shape.
+
+# Ollama server (local). The daemon talks to it over plain HTTP.
+ollama_url: "http://127.0.0.1:11434"
+# Tool-calling model. Must be pulled first: ollama pull qwen2.5:7b-instruct
+model: "qwen2.5:7b-instruct"
+
+# Unix socket the daemon listens on (~ expands to $HOME).
+socket_path: "~/.local/share/os-agent/socket"
+# Append-only action log (before/after snapshots for undo).
+log_path: "~/.local/share/os-agent/actions.jsonl"
+# Status file the Noctalia bar widget reads (state: idle | busy | unavailable).
+status_path: "~/.local/share/os-agent/status.json"
+
+# Maximum LLM tool-call rounds per user command.
+max_tool_rounds: 5
+
+# Apps launch_app may start. Nothing else can be executed.
+allowed_apps:
+  - firefox
+  - kitty
+  - code
+  - dolphin
+  - nautilus

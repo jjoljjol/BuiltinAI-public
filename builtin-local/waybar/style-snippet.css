@@ -1,0 +1,11 @@
+/* BuiltinAI — Waybar custom module style snippet.
+   Append to ~/.config/waybar/style.css (install.sh does this for you). */
+#custom-builtinai {
+    padding: 0 8px;
+}
+#custom-builtinai.busy {
+    opacity: 0.7;
+}
+#custom-builtinai.unavailable {
+    color: #f38ba8;
+}

@@ -1,0 +1,17 @@
+id = "jjoljjol/builtinai"
+name = "BuiltinAI"
+version = "0.1.0"
+plugin_api = 24
+author = "jjoljjol"
+license = "MIT"
+icon = "sparkles"
+description = "BuiltinAI local OS agent status in the Noctalia bar. Click to open the command prompt (Super+A works too)."
+
+[[widget]]
+id = "agent"
+entry = "widget.luau"
+
+  # Left click opens the agent input. Declared here (not in the script)
+  # so the user can rebind it from the widget's own gesture settings.
+  [widget.actions]
+  left = "exec $HOME/.local/bin/os-agent-prompt"

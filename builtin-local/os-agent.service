@@ -1,0 +1,16 @@
+[Unit]
+Description=BuiltinAI local OS agent (Hyprland)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+# Repository is cloned to ~/BuiltinAI. The daemon discovers the Hyprland
+# session itself on every call, so no Hyprland env is baked in here.
+ExecStart=/usr/bin/python3 %h/BuiltinAI/builtin-local/os-agent.py
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=graphical-session.target

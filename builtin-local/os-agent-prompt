@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# os-agent-prompt — Super+A entry point for the BuiltinAI local agent.
+#
+# Shows a dmenu text prompt (wofi, falling back to fuzzel, then rofi),
+# sends the line to the os-agent daemon over its Unix socket, and shows
+# the daemon's reply with notify-send.
+# If the daemon is not running, it reports that instead of hanging.
+#
+# Install: cp to ~/.local/bin/os-agent-prompt && chmod +x ~/.local/bin/os-agent-prompt
+# Bind (Hyprland 0.56, hyprland.lua):
+#   hl.bind("SUPER + A", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/os-agent-prompt"))
+
+set -uo pipefail
+
+SOCKET="${XDG_DATA_HOME:-$HOME/.local/share}/os-agent/socket"
+
+if [[ ! -S "$SOCKET" ]]; then
+    notify-send "BuiltinAI" "데몬이 실행 중이 아닙니다. systemctl --user start os-agent"
+    exit 1
+fi
+
+# dmenu provider: wofi first, then fuzzel, then rofi.
+# (wofi was not installed on the notebook at v0.1 integration time;
+#  fuzzel and rofi were already present.)
+if command -v wofi >/dev/null 2>&1; then
+    DMENU=(wofi --dmenu -p "BuiltinAI > ")
+elif command -v fuzzel >/dev/null 2>&1; then
+    DMENU=(fuzzel --dmenu -p "BuiltinAI > ")
+elif command -v rofi >/dev/null 2>&1; then
+    DMENU=(rofi -dmenu -p "BuiltinAI")
+else
+    notify-send "BuiltinAI" "dmenu 프로그램이 없습니다 (wofi/fuzzel/rofi 중 하나 설치 필요)"
+    exit 1
+fi
+
+INPUT=$("${DMENU[@]}" </dev/null) || exit 0
+[[ -z "${INPUT// }" ]] && exit 0
+
+REPLY_JSON=$(python3 - "$SOCKET" "$INPUT" <<'PYEOF'
+import json, socket, sys
+sock_path, text = sys.argv[1], sys.argv[2]
+client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+client.settimeout(180)
+client.connect(sock_path)
+client.sendall(json.dumps({"input": text}, ensure_ascii=False).encode("utf-8"))
+client.shutdown(socket.SHUT_WR)
+chunks = []
+while True:
+    data = client.recv(65536)
+    if not data:
+        break
+    chunks.append(data)
+print(b"".join(chunks).decode("utf-8", "replace"))
+PYEOF
+) || { notify-send "BuiltinAI" "데몬과 통신하지 못했습니다."; exit 1; }
+
+SUMMARY=$(printf '%s' "$REPLY_JSON" | python3 -c "
+import json, sys
+try:
+    r = json.load(sys.stdin)
+except Exception:
+    print('데몬 응답을 해석하지 못했습니다.')
+    raise SystemExit
+print(r.get('reply') or '; '.join(r.get('done', [])) or r.get('reason', '완료했습니다.'))
+" 2>/dev/null || echo "완료했습니다.")
+
+notify-send "BuiltinAI" "$SUMMARY"
