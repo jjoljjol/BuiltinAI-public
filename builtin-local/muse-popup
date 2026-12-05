@@ -11,10 +11,16 @@
 #   1. A Muse window already hidden in a special workspace (show it back).
 #   2. The dedicated Chrome app window (class chrome-muse.ai__-Default)
 #      — what muse-webapp launches (--app=https://muse.ai).
-#   3. A normal Chrome window showing Muse (class google-chrome, title
-#      contains "Muse") — adopted as the popup instead of opening a
-#      duplicate.
-#   4. Nothing found: launch muse-webapp and adopt the window it opens.
+#   3. Nothing found: launch muse-webapp and adopt the window it opens.
+#
+# A normal Chrome window is NEVER adopted, even if its active tab is
+# Muse: a Chrome window holds the user's other tabs, so adopting it
+# hijacks the whole browser (float/resize/hide). Bug 2026-12-05: the
+# old step 3 matched class google-chrome + title containing "Muse",
+# so a regular Chrome window with a Muse tab ("Chat — Muse - Chrome")
+# was treated as the popup — the entire browser floated and vanished
+# into special:muse on the next press. Only the dedicated app window
+# (its own window, its own class) is the Muse popup.
 #
 # Geometry (reasoned defaults, plan A-proposal): below the bar, right
 # side, 40% of the focused monitor's width, 70% of its height, 16 px
@@ -95,18 +101,19 @@ dispatch_ok() {
 # ---------------------------------------------------------------------------
 # Find the Muse window. Prints "address<TAB>workspace<TAB>floating"
 # (address like 0x..., workspace like "1" or "special:muse", floating 0/1).
-# Preference: hidden in a special workspace > app window > normal tab window.
+# Only the dedicated app window (class chrome-muse.ai__-Default) counts.
+# A normal Chrome window is never matched — see the header note.
+# Preference: hidden in a special workspace > visible app window.
 # ---------------------------------------------------------------------------
 find_muse() {
     local json
     json=$(hyprctl clients -j 2>/dev/null) || return 1
     printf '%s' "$json" | jq -r \
         --arg app "$APP_CLASS" '
-        [.[] | select(.class == $app or (.class == "google-chrome" and (.title | test("Muse"))))
-         | {address, ws: .workspace.name, floating: (.floating | if . then 1 else 0 end), app: (.class == $app)}]
-        | sort_by(.app | not) as $byapp
-        | (($byapp | map(select(.ws | startswith("special:"))) | first)
-           // ($byapp | first))
+        [.[] | select(.class == $app)
+         | {address, ws: .workspace.name, floating: (.floating | if . then 1 else 0 end)}]
+        | ((map(select(.ws | startswith("special:"))) | first)
+           // first)
         | if . then "\(.address)\t\(.ws)\t\(.floating)" else empty end'
 }
 

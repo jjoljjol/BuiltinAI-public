@@ -194,8 +194,11 @@ point for method 1 (chat remote control) — open the window you talk to
 Muse in, right from the bar. It calls `builtin-local/muse-popup`
 (installed to `~/.local/bin/muse-popup`), which adopts the dedicated
 Chrome app window (`--app=https://muse.ai`, class
-`chrome-muse.ai__-Default`) — or a normal Chrome window showing Muse,
-or launches one if there is none.
+`chrome-muse.ai__-Default`), or launches one if there is none.
+A normal Chrome window is never adopted — even if it has a Muse tab
+open — so the toggle never touches the browser you are using
+(fixed 2026-12-05: the old version matched a normal Chrome window by
+its title and hijacked the whole browser).
 
 #### Muse 바 버튼 (Noctalia)
 
@@ -208,7 +211,9 @@ or launches one if there is none.
 대화하는 창을 바에서 바로 연다. `builtin-local/muse-popup`을 호출하며
 (설치 시 `~/.local/bin/muse-popup`에 복사됨), 전용 Chrome 앱 창
 (`--app=https://muse.ai`, 클래스 `chrome-muse.ai__-Default`)을 팝업으로
-쓴다 — 없으면 일반 Chrome 창의 Muse 탭을 쓰고, 그것도 없으면 새로 띄운다.
+쓴다 — 없으면 새로 띄운다. 일반 크롬 창은 절대 건드리지 않는다
+(Muse 탭이 열려 있어도). (2026-12-05 수정: 예전 버전은 제목으로 일반
+크롬 창을 매칭해서 브라우저 전체를 가로챘다.)
 
 #### Cloud brain (v0.2, Antigravity) — optional, off by default
 
