@@ -8,9 +8,30 @@ ollama_url: "http://127.0.0.1:11434"
 model: "qwen2.5:7b-instruct"
 
 # Optional display name for the active brain (bar button + prompt).
-# If unset, the model name above is used. v0.2 cloud brains set this to
-# the service name, e.g. brain_name: "Antigravity"
+# If unset, the model name above is used. The daemon writes the active
+# brain into status.json per command (cloud brain: the service name,
+# e.g. "Antigravity"; local brain: the model name), so this override
+# is only a static fallback.
 # brain_name: "Antigravity"
+
+# Cloud brain (v0.2, Antigravity first). OFF by default: the local
+# Ollama model stays the default brain. To opt in, set cloud_enabled
+# to "true" and sign in once (run `agy` in a terminal, no arguments).
+# The daemon never reads or stores the provider login — `agy` owns it.
+# Editing cloud_enabled / cloud_provider / cloud_model_antigravity
+# takes effect on the NEXT command (no daemon restart needed); the
+# daemon re-reads these three keys from this file on every command.
+# If a cloud call fails, the daemon falls back to the local model
+# and says so in the visible reply — never silently.
+cloud_enabled: "false"
+cloud_provider: "antigravity"
+# Per-provider model (empty = the provider CLI default). The CLI
+# validates the name; credit use differs per model on paid accounts.
+cloud_model_antigravity: ""
+# Cloud-brain call records (one JSON line per call: provider, model,
+# duration, success/failure). Rejected answers go to the
+# cloud-brain/ subdirectory next to this file. Both are local-only.
+cloud_log_path: "~/.local/share/os-agent/cloud-brain.jsonl"
 
 # Unix socket the daemon listens on (~ expands to $HOME).
 socket_path: "~/.local/share/os-agent/socket"

@@ -15,9 +15,13 @@ local or cloud, goes through execute_tool_call() below. The model the
 cloud call actually used is recorded per call (read from the CLI's own
 log, never guessed) and reported in the result, the status file, and
 the call log. Cloud is opt-in (config `cloud_enabled: "true"`) and OFF
-by default; when the cloud call fails for any reason the daemon falls
-back to the local model for the rest of the command, and reports the
-failure. Identity questions ("which model are you?") are answered
+by default; the cloud settings are re-read from config.yaml on every
+command, so editing the file takes effect on the next command without
+restarting the daemon. When the cloud call fails for any reason the
+daemon falls back to the local model for the rest of the command, and
+reports the failure in the visible reply (and in the result's
+"cloud_fallback" field) — never silently. Identity questions
+("which model are you?") are answered
 deterministically from the active brain name + the measured model,
 never from a model's own claim.
 
@@ -78,7 +82,9 @@ MAX_ROUNDS = int(CONFIG["max_tool_rounds"])
 # keeps values as strings, so "true" is parsed here, not in YAML.
 CLOUD_ENABLED = str(CONFIG.get("cloud_enabled", "false")).lower() in (
     "1", "true", "yes", "on")
-CLOUD_PROVIDER = str(CONFIG.get("cloud_provider", "antigravity"))
+# Normalized to lowercase: "Antigravity" in the file must not
+# silently stay local (the provider comparison is exact).
+CLOUD_PROVIDER = str(CONFIG.get("cloud_provider", "antigravity")).strip().lower()
 # The minimal config reader turns an empty value into [] (not ""):
 # normalize explicitly so an unset model is "" (CLI default).
 _raw_model = CONFIG.get("cloud_model_antigravity", "")
@@ -87,6 +93,71 @@ CLOUD_LOG_DIR = Path(
     str(CONFIG.get("cloud_log_path",
                    "~/.local/share/os-agent/cloud-brain.jsonl")) or
     "~/.local/share/os-agent/cloud-brain.jsonl").expanduser().parent
+
+
+def _cloud_settings() -> tuple[bool, str, str]:
+    """Cloud settings, re-read from config.yaml on every command.
+
+    The daemon is long-lived, so reading the cloud switch only at
+    startup made "I set it to Antigravity" do nothing until a
+    restart — and nothing told the user a restart was needed. Re-reading
+    the three cloud keys per command makes an edit take effect on the
+    next command. The file is ~2 KB and commands are rare, so the
+    cost is negligible. Only the cloud keys are re-read; the socket,
+    log, model, and round settings stay as loaded at startup (changing
+    those still needs a restart). The provider is normalized to
+    lowercase. On any read problem the startup values are kept
+    (fail-safe toward the startup state).
+    """
+    try:
+        cfg = load_config()
+    except Exception:
+        return CLOUD_ENABLED, CLOUD_PROVIDER, CLOUD_MODEL
+    try:
+        enabled = str(cfg.get("cloud_enabled", "false")).lower() in (
+            "1", "true", "yes", "on")
+        provider = str(cfg.get("cloud_provider", "antigravity")).strip().lower()
+        raw_model = cfg.get("cloud_model_antigravity", "")
+        model = raw_model if isinstance(raw_model, str) else ""
+        return enabled, provider, model
+    except Exception:
+        return CLOUD_ENABLED, CLOUD_PROVIDER, CLOUD_MODEL
+
+
+def _fallback_notice(error: str | None) -> str:
+    """One short user-visible line for a cloud-brain failure.
+
+    The raw error can be very long (an invalid-model error lists
+    every available model); only the first line, truncated, is shown.
+    The full error stays in the result's "cloud_fallback" field and
+    in cloud-brain.jsonl.
+    """
+    first = (str(error or "").strip().splitlines() or ["cloud call failed"])[0]
+    if len(first) > 200:
+        first = first[:197] + "…"
+    return f"⚠ 클라우드(Antigravity) 호출에 실패해 로컬 모델로 답했습니다: {first}"
+
+
+def _attach_fallback_notice(result: dict, cloud_fallback: str | None) -> dict:
+    """Attach a cloud-failure notice to the user-visible output.
+
+    The result JSON already carries "cloud_fallback", but the
+    notification and the prompt show only reply / done / reason — so
+    a fallback was invisible to the user. The notice goes into
+    whichever field the user will see: the reply for chat results,
+    the done list for work results, the reason when there is neither.
+    Returns the same dict (mutated).
+    """
+    if cloud_fallback is None:
+        return result
+    notice = _fallback_notice(cloud_fallback)
+    if (result.get("reply") or "").strip():
+        result["reply"] = result["reply"].rstrip() + "\n\n" + notice
+    elif result.get("done"):
+        result["done"] = list(result["done"]) + [notice]
+    else:
+        result["reason"] = ((result.get("reason") or "") + " " + notice).strip()
+    return result
 
 
 def write_status(state: str, detail: str = "", last_input: str = "",
@@ -242,7 +313,8 @@ def _render_transcript(messages: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def _cloud_reply(messages: list[dict], user_input: str) -> tuple[dict, str, str | None]:
+def _cloud_reply(messages: list[dict], user_input: str,
+                 model: str = "") -> tuple[dict, str, str | None]:
     """One cloud-brain round. Returns (Ollama-shaped message, brain name,
     model label).
 
@@ -254,6 +326,8 @@ def _cloud_reply(messages: list[dict], user_input: str) -> tuple[dict, str, str 
     and the caller's loop surfaces it, exactly like a local reply.
     The model label is the model this call actually used (read from
     the CLI's own log); None when it could not be measured.
+    `model` is the per-command cloud model ("" = CLI default),
+    re-read from config on every command.
     """
     if _cloud_agy is None or _BrainError is None:
         raise RuntimeError("cloud_brain package is not installed")
@@ -261,7 +335,7 @@ def _cloud_reply(messages: list[dict], user_input: str) -> tuple[dict, str, str 
         user_input=user_input,
         transcript=_render_transcript(messages),
         tools=OLLAMA_TOOLS,
-        model=CLOUD_MODEL or None,
+        model=model or None,
         log_dir=CLOUD_LOG_DIR,
     )
     if call.get("tool"):
@@ -329,9 +403,12 @@ def handle_input(user_input: str, dry_run: bool = False) -> dict:
 
     Brain order: cloud first (only when opted in via config
     `cloud_enabled: "true"` and the provider is antigravity), then the
-    local Ollama model. If the cloud call fails at any round, the
-    rest of the command continues with the local model and the
-    failure is reported in the result ("cloud_fallback"). The local
+    local Ollama model. The cloud settings are re-read from
+    config.yaml on every command, so an edit takes effect on the next
+    command without a restart. If the cloud call fails at any round,
+    the rest of the command continues with the local model and the
+    failure is reported in the visible reply (and in the result's
+    "cloud_fallback" field) — never silently. The local
     model IS the fallback — there is no rules fallback in BuiltinAI.
     Every tool call, from either brain, goes through
     execute_tool_call() and the gate.
@@ -348,7 +425,11 @@ def handle_input(user_input: str, dry_run: bool = False) -> dict:
         return {"ok": False, "reason": "empty input"}
     if text.startswith("/undo"):
         return undo_last(log_path=LOG_PATH)
-    use_cloud = bool(CLOUD_ENABLED and CLOUD_PROVIDER == "antigravity"
+    # Cloud settings are re-read on every command (see
+    # _cloud_settings): an edit to config.yaml takes effect on the
+    # next command without restarting the daemon.
+    cloud_enabled, cloud_provider, cloud_model = _cloud_settings()
+    use_cloud = bool(cloud_enabled and cloud_provider == "antigravity"
                      and _cloud_agy is not None)
     active_brain = "Antigravity" if use_cloud else BRAIN
     if _is_identity_question(text):
@@ -377,7 +458,8 @@ def handle_input(user_input: str, dry_run: bool = False) -> dict:
         for _ in range(MAX_ROUNDS):
             if use_cloud:
                 try:
-                    reply, active_brain, active_model = _cloud_reply(messages, text)
+                    reply, active_brain, active_model = _cloud_reply(
+                        messages, text, model=cloud_model)
                 except _BrainError as exc:  # type: ignore[misc]
                     # Cloud failed this round: continue with local.
                     use_cloud = False
@@ -406,9 +488,12 @@ def handle_input(user_input: str, dry_run: bool = False) -> dict:
                           "reply": content or "완료했습니다."}
                 if cloud_fallback is not None:
                     result["cloud_fallback"] = cloud_fallback
+                    _attach_fallback_notice(result, cloud_fallback)
                 write_status("idle", last_input=text,
                              last_result=result["reply"], brain=active_brain,
-                             model=active_model)
+                             model=active_model,
+                             detail=_fallback_notice(cloud_fallback)
+                             if cloud_fallback else "")
                 return result
             for call in tool_calls:
                 fn = call.get("function", {})
@@ -422,7 +507,10 @@ def handle_input(user_input: str, dry_run: bool = False) -> dict:
                   "done": done, "brain": active_brain, "model": active_model}
         if cloud_fallback is not None:
             result["cloud_fallback"] = cloud_fallback
-        write_status("idle", detail="too many tool rounds", last_input=text,
+            _attach_fallback_notice(result, cloud_fallback)
+        write_status("idle", detail=_fallback_notice(cloud_fallback)
+                     if cloud_fallback else "too many tool rounds",
+                     last_input=text,
                      last_result="; ".join(done), brain=active_brain,
                      model=active_model)
         return result
@@ -431,7 +519,11 @@ def handle_input(user_input: str, dry_run: bool = False) -> dict:
                   "brain": active_brain, "model": active_model}
         if cloud_fallback is not None:
             result["cloud_fallback"] = cloud_fallback
-        write_status("unavailable", detail=str(exc), last_input=text,
+            _attach_fallback_notice(result, cloud_fallback)
+        write_status("unavailable",
+                     detail=(str(exc) + " " + _fallback_notice(cloud_fallback))
+                     if cloud_fallback else str(exc),
+                     last_input=text,
                      brain=active_brain, model=active_model)
         return result
 
@@ -445,8 +537,21 @@ def serve() -> int:
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(str(SOCKET_PATH))
     server.listen(5)
-    write_status("idle", detail="listening")
-    print(f"BuiltinAI listening on {SOCKET_PATH} (model {MODEL})", flush=True)
+    # The bar reads status.json: show the configured brain from the
+    # start (before any command), not the local model name — otherwise
+    # the bar claims "local" even when the cloud is enabled. The model
+    # is the last measured cloud label when known, else the local model.
+    _startup_cloud = bool(CLOUD_ENABLED and CLOUD_PROVIDER == "antigravity"
+                          and _cloud_agy is not None)
+    _startup_model = None
+    if _startup_cloud and _cloud_agy is not None:
+        _startup_model = _cloud_agy.last_known_model(CLOUD_LOG_DIR)
+    write_status("idle", detail="listening",
+                 brain="Antigravity" if _startup_cloud else None,
+                 model=_startup_model)
+    print(f"BuiltinAI listening on {SOCKET_PATH} (model {MODEL}, "
+          f"cloud {'Antigravity ENABLED' if _startup_cloud else 'off'})",
+          flush=True)
     try:
         while True:
             conn, _ = server.accept()

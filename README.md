@@ -216,8 +216,9 @@ The built-in brain can be switched from local Ollama to a cloud AI
 you already subscribe to (`builtin-local/cloud_brain/`, Antigravity
 first — Codex/Claude follow in the same order). **Local stays the
 default.** To opt in, set `cloud_enabled: "true"` in
-`builtin-local/config.yaml` and restart the daemon
-(`systemctl --user restart os-agent`).
+`builtin-local/config.yaml` — it takes effect on the next command
+(no daemon restart needed; the daemon re-reads the cloud settings
+from the file on every command).
 
 - **Only the brain is cloud.** The cloud brain returns one tool call
   (one of the 12 + arguments) or a short reply. The daemon always
@@ -244,10 +245,11 @@ default.** To opt in, set `cloud_enabled: "true"` in
   stream carries no model field and `agy models` marks no default,
   so without the log the model is unknowable — that is why it is read
   from the log instead of guessed.
-- **Failure falls back to local.** If a cloud call fails (not signed
+- **Failure falls back to local — visibly.** If a cloud call fails (not signed
   in, timeout, validation failure), the rest of the command is
-  handled by the local model and the failure is recorded in the
-  result. Local is the final fallback.
+  handled by the local model, and the failure is stated in the
+  visible reply (and recorded in the result's `cloud_fallback`
+  field). A cloud failure is never silent. Local is the final fallback.
 - Call records go to `~/.local/share/os-agent/cloud-brain.jsonl`
   (provider, model, duration, success/failure). Rejected answers
   are kept under `cloud-brain/` next to it. Both are local-only and
@@ -258,8 +260,9 @@ default.** To opt in, set `cloud_enabled: "true"` in
 내장 AI의 뇌를 로컬 Ollama에서 구독 중인 클라우드 AI로 바꿀 수 있다
 (`builtin-local/cloud_brain/`, Antigravity 먼저 — Codex/Claude는 같은
 순서로 뒤에 온다). **기본값은 로컬 그대로다.** 클라우드를 켜려면
-`builtin-local/config.yaml`에서 `cloud_enabled: "true"`로 바꾸고
-데몬을 재시작한다 (`systemctl --user restart os-agent`).
+`builtin-local/config.yaml`에서 `cloud_enabled: "true"`로 바꾸면
+다음 명령부터 바로 적용된다 (데몬 재시작 불필요 — 데몬이 매 명령마다
+클라우드 설정을 파일에서 다시 읽는다).
 
 - **뇌만 클라우드다.** 클라우드 브레인은 도구 호출 하나(12개 중 하나 +
   인자) 또는 짧은 답변만 돌려준다. 실행은 항상 데몬이 하고,
@@ -284,9 +287,11 @@ default.** To opt in, set `cloud_enabled: "true"` in
   스트림에는 모델 정보가 없고 `agy models`도 기본값을 표시하지
   않기 때문에, 로그 없이는 모델을 알 수 없다 — 그래서 추측하지
   않고 로그에서 읽는다.
-- **실패하면 로컬로 돌아간다.** 클라우드 호출이 실패하면(미로그인,
+- **실패하면 로컬로 돌아간다 — 눈에 보이게.** 클라우드 호출이 실패하면(미로그인,
   타임아웃, 검증 실패 등) 그 명령의 나머지는 로컬 모델이 처리하고,
-  결과에 실패 사유가 기록된다. 로컬이 최종 폴백이다.
+  실패 사실이 보이는 답변에 그대로 적힌다 (결과의 `cloud_fallback`
+  필드에도 기록된다). 클라우드 실패가 조용히 넘어가는 일은 없다.
+  로컬이 최종 폴백이다.
 - 호출 기록은 `~/.local/share/os-agent/cloud-brain.jsonl`에 남는다
   (제공자·모델·소요 시간·성공/실패). 검증에 실패한 답변 원본은
   `cloud-brain/` 하위 디렉터리에만 저장된다. 둘 다 로컬 전용이며

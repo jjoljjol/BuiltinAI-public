@@ -1,5 +1,5 @@
-# Test matrix — BuiltinAI v0.1 + v0.2 cloud brain (10 tools + 3 bar widgets + 2 installs + 5 cloud brains + 1 popup = 21)
-# 테스트 매트릭스 — BuiltinAI v0.1 + v0.2 클라우드 브레인 (도구 10개 + 바 위젯 3개 + 설치 2개 + 클라우드 브레인 5개 + 팝업 1개 = 21개)
+# Test matrix — BuiltinAI v0.1 + v0.2 cloud brain (10 tools + 3 bar widgets + 2 installs + 5 cloud brains + 1 popup + 1 cloud fix = 22)
+# 테스트 매트릭스 — BuiltinAI v0.1 + v0.2 클라우드 브레인 (도구 10개 + 바 위젯 3개 + 설치 2개 + 클라우드 브레인 5개 + 팝업 1개 + 클라우드 수정 1개 = 22개)
 
 Run on the notebook. For each case, type the command with `Super+A`, or, when there is
 no daemon, run `python3 os-agent.py --once "…"`.
@@ -42,6 +42,7 @@ After running, re-check state with `hyprctl clients -j` / `hyprctl activeworkspa
 | 19 | (cloud) "모델이 뭐야" identity question | Super+A "모델이 뭐야" → answers the brain name + the measured model name directly. Cloud on: "지금 뇌는 Antigravity입니다. 쓰는 모델은 Gemini 4 Hydrogen (Medium)입니다." / off: the local model name. No local model call (direct answer) | — | check the result JSON's `brain` + `model` + `reply`. Matches the `model` of the last success entry in `cloud-brain.jsonl` |
 | 20 | (cloud) chat "안녕" | Super+A "안녕" → the cloud brain's Korean greeting reply is shown as-is. No tool call, no fallback | — | the result JSON's `reply` is a greeting, `done` is empty, `brain` is `Antigravity` |
 | 21 | (Muse popup, P1 v0.2a) bar Muse button toggle | press → `muse-popup` floats the Muse app window below the bar (40% of monitor width, right side); press again → hides it into `special:muse`; press again → shows it back at the popup geometry. No duplicate window (adopts the existing app window, or the normal Muse tab window) | — | `clients -j`: the `chrome-muse.ai__-Default` window is `floating`, 640x700 at the popup geometry when shown, `workspace` `special:muse` when hidden; screenshot confirms (verified 2026-12-05: 4 presses, adopt → hide → show → hide) |
+| 22 | (cloud) cloud failure is visible + config re-read without restart | with `cloud_enabled: "true"`, set `cloud_model_antigravity` to a bogus model (no restart) → Super+A "워크스페이스 목록 보여줘" → the local model answers AND the reply shows "⚠ 클라우드(Antigravity) 호출에 실패해 로컬 모델로 답했습니다: …"; restore the model to `""` (no restart) → the next command uses the cloud brain again | — | the result JSON has `cloud_fallback` AND the user-visible summary contains the failure notice; `cloud-brain.jsonl` has an `ok: false` row for the bogus model; after restoring, `status.json` `brain` is `Antigravity` again (verified 2026-12-05) |
 
 | # | 명령 | 기대 실행 (Hyprland 0.56 Lua) | 등급 | 확인 방법 |
 |---|---|---|---|---|
@@ -66,6 +67,7 @@ After running, re-check state with `hyprctl clients -j` / `hyprctl activeworkspa
 | 19 | (클라우드) "모델이 뭐야" 정체 질문 | Super+A "모델이 뭐야" → 뇌 이름 + 실측 모델명을 직접 답함. 클라우드 켜짐: "지금 뇌는 Antigravity입니다. 쓰는 모델은 Gemini 4 Hydrogen (Medium)입니다." / 꺼짐: 로컬 모델명. 로컬 모델 호출 없음 (즉답) | — | 결과 JSON의 `brain` + `model` + `reply` 확인. `cloud-brain.jsonl` 마지막 성공 항목의 `model`과 일치 |
 | 20 | (클라우드) 채팅 "안녕" | Super+A "안녕" → 클라우드 뇌의 한국어 인사 답변이 그대로 표시됨. 도구 호출 없음, 폴백 없음 | — | 결과 JSON의 `reply`가 인사말, `done`이 비어 있음, `brain`이 `Antigravity` |
 | 21 | (Muse 팝업, P1 v0.2a) 바 Muse 버튼 토글 | 누르면 → `muse-popup`이 Muse 앱 창을 바 아래 플로팅으로 띄움 (모니터 너비 40%, 우측); 다시 누르면 `special:muse`로 숨김; 또 누르면 팝업 위치로 다시 표시. 중복 창 없음 (기존 앱 창을 그대로 쓰고, 없으면 일반 Muse 탭 창을 씀) | — | `clients -j`: `chrome-muse.ai__-Default` 창이 표시될 때 `floating` 640x700 팝업 위치, 숨길 때 `workspace` `special:muse`; 스크린샷으로 확인 (2026-12-05 검증: 4번 누름, 채택 → 숨김 → 표시 → 숨김) |
+| 22 | (클라우드) 클라우드 실패가 눈에 보임 + 재시작 없이 설정 재읽기 | `cloud_enabled: "true"`인 상태에서 `cloud_model_antigravity`를 없는 모델로 바꿈 (재시작 없음) → Super+A "워크스페이스 목록 보여줘" → 로컬 모델이 답하고 답변에 "⚠ 클라우드(Antigravity) 호출에 실패해 로컬 모델로 답했습니다: …"가 보임; 모델을 `""`로 되돌리면 (재시작 없음) 다음 명령부터 다시 클라우드 뇌 사용 | — | 결과 JSON에 `cloud_fallback`이 있고 사용자가 보는 요약에 실패 알림이 포함됨; `cloud-brain.jsonl`에 없는 모델에 대한 `ok: false` 행; 되돌린 뒤 `status.json`의 `brain`이 다시 `Antigravity` (2026-12-05 검증) |
 
 ## Extra checks (regression)
 ## 추가 확인 (회귀)
