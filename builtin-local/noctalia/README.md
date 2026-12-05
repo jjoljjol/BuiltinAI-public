@@ -105,43 +105,77 @@ noctalia msg config-reload
 ## Muse 버튼
 
 Right next to the `AI` widget there is a `Muse` button
-(`builtin-local/noctalia/muse/`). It is a static launcher: clicking it runs
-`~/.local/bin/muse-webapp`, opening the Muse web app in a dedicated Chrome window
-(`--app=https://muse.ai`). It is the entry point for Method 1 (chat remote control).
+(`builtin-local/noctalia/muse/`). It is a **toggle** (P1, v0.2a), not a
+launcher: clicking it runs `~/.local/bin/muse-popup`, which shows the Muse
+web app as a floating window below the bar — or hides it back into the
+Hyprland scratchpad (`special:muse`) if it is already showing.
+The popup is the dedicated Chrome app window (`--app=https://muse.ai`,
+class `chrome-muse.ai__-Default`): 40% of the focused monitor's width,
+70% of its height, right side, just below the bar. If that window does
+not exist yet, the toggle launches it; if only a normal Chrome window
+shows Muse, it adopts that window instead of opening a duplicate.
+The window never occupies a workspace while hidden.
+Geometry defaults live at the top of `builtin-local/muse-popup`
+(`WIDTH_FRAC` / `HEIGHT_FRAC` / `MARGIN_RIGHT` / `GAP_TOP`).
 
 `AI` 위젯 바로 오른쪽에 `Muse` 버튼이 있다
-(`builtin-local/noctalia/muse/`). 정적 런처다: 클릭하면
-`~/.local/bin/muse-webapp`을 실행해 Muse 웹앱을 전용 Chrome 창
-(`--app=https://muse.ai`)으로 연다. 방법 1(채팅 원격 제어)의 진입점이다.
+(`builtin-local/noctalia/muse/`). **토글**이다 (P1, v0.2a), 런처가 아니다:
+클릭하면 `~/.local/bin/muse-popup`이 실행돼 Muse 웹앱을 바 아래 플로팅
+창으로 띄우거나, 이미 떠 있으면 Hyprland 스크래치패드(`special:muse`)로
+다시 숨긴다. 팝업은 전용 Chrome 앱 창(`--app=https://muse.ai`,
+클래스 `chrome-muse.ai__-Default`)이다: 포커스된 모니터 너비의 40%,
+높이의 70%, 우측, 바 바로 아래. 그 창이 아직 없으면 토글이 새로 띄우고,
+일반 Chrome 창에 Muse가 떠 있을 때만 그 창을 팝업으로 쓴다 (중복 창
+없음). 숨긴 상태에서는 워크스페이스를 차지하지 않는다.
+위치·크기 기본값은 `builtin-local/muse-popup` 맨 위 상수에 있다
+(`WIDTH_FRAC` / `HEIGHT_FRAC` / `MARGIN_RIGHT` / `GAP_TOP`).
 
 `install.sh` installs it automatically together with the builtinai plugin
-(copying the wrapper + enabling the plugin + adding `"muse"` to the bar).
+(copying the `muse-popup` wrapper + enabling the plugin + adding `"muse"` to the bar).
 Manual install follows the same order as builtinai: copy the plugin
-(`cp -r .../muse ~/.config/noctalia/plugins/muse`), use the already-registered
+(`cp -r .../muse ~/.config/noctalia/plugins/muse`), copy the wrapper
+(`cp .../muse-popup ~/.local/bin/muse-popup`, `chmod +x`), use the already-registered
 `builtinai-local` source, `noctalia msg plugins enable jjoljjol/muse`,
 add `"muse"` right after `"builtinai"` in the `[bar.default]` end array +
 add `[widget.muse]` (`type = "jjoljjol/muse:button"`),
 `noctalia msg config-reload`.
 
 설치는 `install.sh`가 builtinai 플러그인과 함께 자동으로 한다
-(래퍼 복사 + 플러그인 활성화 + 바에 `"muse"` 추가).
+(`muse-popup` 래퍼 복사 + 플러그인 활성화 + 바에 `"muse"` 추가).
 수동 설치는 builtinai와 같은 순서다: 플러그인 복사
-(`cp -r .../muse ~/.config/noctalia/plugins/muse`), 소스는 이미 등록된
+(`cp -r .../muse ~/.config/noctalia/plugins/muse`), 래퍼 복사
+(`cp .../muse-popup ~/.local/bin/muse-popup`, `chmod +x`), 소스는 이미 등록된
 `builtinai-local`을 쓴다, `noctalia msg plugins enable jjoljjol/muse`,
 `[bar.default]` end 배열에서 `"builtinai"` 바로 뒤에 `"muse"` 추가 +
 `[widget.muse]` (`type = "jjoljjol/muse:button"`) 추가,
 `noctalia msg config-reload`.
 
+Verify: click the `Muse` button — a floating Muse window appears below the
+bar; click again — it disappears; click again — it reappears at the same
+geometry. `hyprctl clients -j` shows the window `floating`, 640x700 at the
+popup geometry when shown, `workspace` `special:muse` when hidden
+(verified 2026-12-05: 4 presses, adopt → hide → show → hide, screenshot).
+The same toggle is `builtin-local/tests/cases.md` #21.
+
+확인: `Muse` 버튼 클릭 — 바 아래에 플로팅 Muse 창이 뜬다; 다시 클릭 —
+사라진다; 또 클릭 — 같은 위치로 다시 뜬다. `hyprctl clients -j`에서
+표시될 때는 `floating` 640x700 팝업 위치, 숨길 때는 `workspace`
+`special:muse`로 보인다 (2026-12-05 검증: 4번 누름, 채택 → 숨김 →
+표시 → 숨김, 스크린샷). 같은 토글이 `builtin-local/tests/cases.md` 21번이다.
+
 ## Files
 ## 파일
 
 ```
-builtin-local/noctalia/
-├── README.md                  # 이 파일
-├── builtinai/
-│   ├── plugin.toml            # 매니페스트 (id jjoljjol/builtinai, API 24)
-│   └── widget.luau            # 2초마다 status.json을 읽어 표시
-└── muse/
-    ├── plugin.toml            # 매니페스트 (id jjoljjol/muse, API 24)
-    └── widget.luau            # 정적 런처: 클릭 → Muse 웹앱 전용 창
+builtin-local/
+├── muse-popup               # P1 토글 스크립트: Muse 팝업 표시/숨김 (스크래치패드 special:muse)
+├── noctalia/
+│   ├── README.md                  # 이 파일
+│   ├── builtinai/
+│   │   ├── plugin.toml            # 매니페스트 (id jjoljjol/builtinai, API 24)
+│   │   └── widget.luau            # 2초마다 status.json을 읽어 표시
+│   └── muse/
+│       ├── plugin.toml            # 매니페스트 (id jjoljjol/muse, API 24, v0.2.0)
+│       └── widget.luau            # 토글 버튼: 클릭 → muse-popup 실행
+└── muse-webapp                # Muse 전용 창 런처 (--app=https://muse.ai; muse-popup이 호출)
 ```

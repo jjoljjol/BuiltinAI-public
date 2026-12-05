@@ -2,7 +2,7 @@
 # BuiltinAI one-command installer — method 2 (local AI).
 #
 # Usage:
-#   git clone https://github.com/jjoljjol/BuiltinAI-public.git ~/BuiltinAI
+#   git clone https://github.com/jjoljjol/BuiltinAI.git ~/BuiltinAI
 #   cd ~/BuiltinAI && ./install.sh
 #
 # What it does:
@@ -15,6 +15,9 @@
 #      launcher) if Noctalia is present, Waybar module if a Waybar config
 #      exists (or both).
 #   5. Adds the Super+A Hyprland binding if it is not there yet.
+#   6. Cloud brain (v0.2, Antigravity): detects agy, shows its login
+#      status, and makes sure the config has the cloud-brain settings.
+#      Never auto-enables the cloud brain and never touches tokens.
 #
 # What it does NOT do:
 #   - Never runs sudo. Anything needing root (e.g. `sudo pacman -S wofi`)
@@ -76,9 +79,12 @@ say "BuiltinAI installer — repo: $REPO_DIR"
 say ""
 
 # ---------------------------------------------------------------- 0. files
-say "[0/7] Repository files"
+say "[0/8] Repository files"
 for f in builtin-local/os-agent.py builtin-local/tools.py builtin-local/gate.py \
-         builtin-local/prompt.py builtin-local/config.yaml builtin-local/os-agent-prompt \
+         builtin-local/prompt.py builtin-local/cloud_brain/__init__.py \
+         builtin-local/cloud_brain/antigravity.py builtin-local/cloud_brain/schema.py \
+         builtin-local/cloud_brain/errors.py builtin-local/cloud_brain/reject_log.py \
+         builtin-local/config.yaml builtin-local/os-agent-prompt \
          builtin-local/os-agent.service; do
     [ -f "$REPO_DIR/$f" ] || { say "  [FAIL] missing $f — run from the repo root"; exit 1; }
 done
@@ -91,7 +97,7 @@ fi
 say ""
 
 # ------------------------------------------------------------ 1. dependencies
-say "[1/7] Dependencies"
+say "[1/8] Dependencies"
 for dep in python3 ollama hyprctl wpctl brightnessctl nmcli notify-send; do
     if have "$dep"; then
         ok "$dep found"
@@ -127,7 +133,7 @@ fi
 say ""
 
 # ------------------------------------------------------- 2. ollama + model
-say "[2/7] Ollama + model"
+say "[2/8] Ollama + model"
 if ! have ollama; then
     need "ollama is not installed — the daemon cannot run without it"
 else
@@ -162,7 +168,7 @@ fi
 say ""
 
 # ------------------------------------------------------- 3. daemon files
-say "[3/7] Daemon files"
+say "[3/8] Daemon files"
 mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
 cp "$REPO_DIR/builtin-local/os-agent-prompt" "$HOME/.local/bin/os-agent-prompt"
 chmod +x "$HOME/.local/bin/os-agent-prompt"
@@ -181,7 +187,7 @@ ok "installed ~/.config/systemd/user/os-agent.service (ExecStart -> $REPO_DIR)"
 say ""
 
 # ------------------------------------------------------- 4. start + check
-say "[4/7] Start daemon + self-check"
+say "[4/8] Start daemon + self-check"
 if user_systemctl daemon-reload 2>/dev/null; then
     if user_systemctl enable --now os-agent.service 2>/dev/null; then
         ok "os-agent service enabled and started"
@@ -199,7 +205,7 @@ fi
 say ""
 
 # ------------------------------------------------------- 5. noctalia widget
-say "[5/7] Status bar — Noctalia"
+say "[5/8] Status bar — Noctalia"
 NOCTALIA_CFG="$HOME/.config/noctalia/config.toml"
 if have noctalia && [ -f "$NOCTALIA_CFG" ]; then
     mkdir -p "$HOME/.config/noctalia/plugins/builtinai"
@@ -274,12 +280,16 @@ PYEOF
     # --- Muse bar button (jjoljjol/muse) — same pattern as builtinai above.
     if [ ! -f "$REPO_DIR/builtin-local/noctalia/muse/plugin.toml" ] || \
        [ ! -f "$REPO_DIR/builtin-local/noctalia/muse/widget.luau" ] || \
-       [ ! -f "$REPO_DIR/builtin-local/muse-webapp" ]; then
-        need "Muse plugin files missing in the repo clone (builtin-local/noctalia/muse/, builtin-local/muse-webapp)"
+       [ ! -f "$REPO_DIR/builtin-local/muse-webapp" ] || \
+       [ ! -f "$REPO_DIR/builtin-local/muse-popup" ]; then
+        need "Muse plugin files missing in the repo clone (builtin-local/noctalia/muse/, builtin-local/muse-webapp, builtin-local/muse-popup)"
     else
         cp "$REPO_DIR/builtin-local/muse-webapp" "$HOME/.local/bin/muse-webapp"
         chmod +x "$HOME/.local/bin/muse-webapp"
         ok "installed ~/.local/bin/muse-webapp"
+        cp "$REPO_DIR/builtin-local/muse-popup" "$HOME/.local/bin/muse-popup"
+        chmod +x "$HOME/.local/bin/muse-popup"
+        ok "installed ~/.local/bin/muse-popup (P1 toggle, v0.2a)"
         if ! have google-chrome-stable; then
             need "google-chrome-stable not found — the Muse button needs Chrome: sudo pacman -S google-chrome"
         fi
@@ -366,7 +376,7 @@ fi
 say ""
 
 # --------------------------------------------------------- 6. waybar module
-say "[6/7] Status bar — Waybar"
+say "[6/8] Status bar — Waybar"
 WAYBAR_CFG="$HOME/.config/waybar/config.jsonc"
 WAYBAR_CSS="$HOME/.config/waybar/style.css"
 if [ -f "$WAYBAR_CFG" ] || have waybar; then
@@ -476,7 +486,7 @@ fi
 say ""
 
 # ------------------------------------------------------ 7. hyprland binding
-say "[7/7] Hyprland Super+A binding"
+say "[7/8] Hyprland Super+A binding"
 BINDS_LUA="$HOME/.config/hypr/config/binds.lua"
 HYPR_CONF="$HOME/.config/hypr/hyprland.conf"
 HYPR_LUA="$HOME/.config/hypr/hyprland.lua"
@@ -532,6 +542,57 @@ if [ -n "$BIND_TARGET" ] && [ "$BIND_TARGET" != "present" ]; then
 fi
 say ""
 
+# --------------------------------------------------- 8. cloud brain (v0.2)
+say "[8/8] Cloud brain — Antigravity (optional, off by default)"
+CLOUD_CFG="$REPO_DIR/builtin-local/config.yaml"
+if [ ! -f "$CLOUD_CFG" ]; then
+    need "config.yaml missing — cloud-brain settings cannot be checked"
+elif grep -q '^cloud_enabled:' "$CLOUD_CFG"; then
+    skip "cloud-brain settings already in config.yaml"
+else
+    backup_file "$CLOUD_CFG"
+    cat >> "$CLOUD_CFG" <<'EOF'
+
+# Cloud brain (v0.2, Antigravity first). OFF by default: the local
+# Ollama model stays the default brain. To opt in, set cloud_enabled
+# to "true" and sign in once (run `agy` in a terminal, no arguments).
+# The daemon never reads or stores the provider login — `agy` owns it.
+cloud_enabled: "false"
+cloud_provider: "antigravity"
+# Per-provider model (empty = the provider CLI default). The CLI
+# validates the name; credit use differs per model on paid accounts.
+cloud_model_antigravity: ""
+# Cloud-brain call records (one JSON line per call: provider, model,
+# duration, success/failure). Rejected answers go to the
+# cloud-brain/ subdirectory next to this file. Both are local-only.
+cloud_log_path: "~/.local/share/os-agent/cloud-brain.jsonl"
+EOF
+    ok "cloud-brain settings added to config.yaml (cloud_enabled: \"false\" — opt-in off)"
+fi
+if have agy; then
+    ok "agy found: $(agy --version 2>/dev/null | head -1)"
+    # Login check: `agy models` is a metadata call (no quota). Over SSH
+    # the login is NOT visible (the token lives in the desktop keyring),
+    # so "not signed in" here does not mean the daemon cannot see it —
+    # the daemon runs in the graphical session, where the login lives
+    # (verified 2026-12-03: systemd-run --user agy models lists models).
+    if agy models >/dev/null 2>&1; then
+        ok "agy is signed in (login visible from this session)"
+    else
+        say "  (agy login not visible from this session — the daemon runs in the"
+        say "   graphical session, where the login may still be visible."
+        say "   Check with: python3 $REPO_DIR/builtin-local/os-agent.py --check)"
+    fi
+else
+    say "  (agy not installed — cloud brain stays off; install from https://antigravity.google/cli/ to use it)"
+fi
+if grep -q '^cloud_enabled: *"true"' "$CLOUD_CFG" 2>/dev/null; then
+    ok "cloud brain is ENABLED in config.yaml"
+else
+    skip "cloud brain is OFF by default (local Ollama stays the brain)"
+fi
+say ""
+
 # ------------------------------------------------------------ summary
 say "================================ summary ================================"
 say "installed: $N_OK step(s), already present: $N_SKIP step(s)"
@@ -548,4 +609,7 @@ say "     e.g. \"워크스페이스 목록 보여줘\""
 say "  2. systemctl --user status os-agent"
 say "  3. python3 $REPO_DIR/builtin-local/os-agent.py --check"
 say "  4. Click the Muse button in the bar (right of the AI button) — a dedicated Muse window opens"
+say "  5. Cloud brain (optional): set cloud_enabled: \"true\" in builtin-local/config.yaml,"
+say "     restart the daemon (systemctl --user restart os-agent), then Super+A a command —"
+say "     the bar shows Antigravity while the cloud brain works"
 say "Re-run ./install.sh any time — it skips what is already installed."

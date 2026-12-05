@@ -1,5 +1,5 @@
-# Test matrix — BuiltinAI v0.1 + v0.2 cloud brain (10 tools + 3 bar widgets + 2 installs + 5 cloud brains = 20)
-# 테스트 매트릭스 — BuiltinAI v0.1 + v0.2 클라우드 브레인 (도구 10개 + 바 위젯 3개 + 설치 2개 + 클라우드 브레인 5개 = 20개)
+# Test matrix — BuiltinAI v0.1 + v0.2 cloud brain (10 tools + 3 bar widgets + 2 installs + 5 cloud brains + 1 popup = 21)
+# 테스트 매트릭스 — BuiltinAI v0.1 + v0.2 클라우드 브레인 (도구 10개 + 바 위젯 3개 + 설치 2개 + 클라우드 브레인 5개 + 팝업 1개 = 21개)
 
 Run on the notebook. For each case, type the command with `Super+A`, or, when there is
 no daemon, run `python3 os-agent.py --once "…"`.
@@ -41,6 +41,7 @@ After running, re-check state with `hyprctl clients -j` / `hyprctl activeworkspa
 | 18 | (cloud) local fallback on cloud failure | with `agy` logged out (or `cloud_enabled: "true"` + agy not installed), Super+A command → the local model handles it and the result records `cloud_fallback` | — | the result JSON contains `cloud_fallback`, `brain` is the local model name |
 | 19 | (cloud) "모델이 뭐야" identity question | Super+A "모델이 뭐야" → answers the brain name + the measured model name directly. Cloud on: "지금 뇌는 Antigravity입니다. 쓰는 모델은 Gemini 4 Hydrogen (Medium)입니다." / off: the local model name. No local model call (direct answer) | — | check the result JSON's `brain` + `model` + `reply`. Matches the `model` of the last success entry in `cloud-brain.jsonl` |
 | 20 | (cloud) chat "안녕" | Super+A "안녕" → the cloud brain's Korean greeting reply is shown as-is. No tool call, no fallback | — | the result JSON's `reply` is a greeting, `done` is empty, `brain` is `Antigravity` |
+| 21 | (Muse popup, P1 v0.2a) bar Muse button toggle | press → `muse-popup` floats the Muse app window below the bar (40% of monitor width, right side); press again → hides it into `special:muse`; press again → shows it back at the popup geometry. No duplicate window (adopts the existing app window, or the normal Muse tab window) | — | `clients -j`: the `chrome-muse.ai__-Default` window is `floating`, 640x700 at the popup geometry when shown, `workspace` `special:muse` when hidden; screenshot confirms (verified 2026-12-05: 4 presses, adopt → hide → show → hide) |
 
 | # | 명령 | 기대 실행 (Hyprland 0.56 Lua) | 등급 | 확인 방법 |
 |---|---|---|---|---|
@@ -64,16 +65,17 @@ After running, re-check state with `hyprctl clients -j` / `hyprctl activeworkspa
 | 18 | (클라우드) 클라우드 실패 시 로컬 폴백 | `agy` 로그아웃 상태에서(또는 `cloud_enabled: "true"` + agy 미설치) Super+A 명령 → 로컬 모델이 처리하고 결과에 `cloud_fallback` 기록 | — | 결과 JSON에 `cloud_fallback` 존재, `brain`이 로컬 모델명 |
 | 19 | (클라우드) "모델이 뭐야" 정체 질문 | Super+A "모델이 뭐야" → 뇌 이름 + 실측 모델명을 직접 답함. 클라우드 켜짐: "지금 뇌는 Antigravity입니다. 쓰는 모델은 Gemini 4 Hydrogen (Medium)입니다." / 꺼짐: 로컬 모델명. 로컬 모델 호출 없음 (즉답) | — | 결과 JSON의 `brain` + `model` + `reply` 확인. `cloud-brain.jsonl` 마지막 성공 항목의 `model`과 일치 |
 | 20 | (클라우드) 채팅 "안녕" | Super+A "안녕" → 클라우드 뇌의 한국어 인사 답변이 그대로 표시됨. 도구 호출 없음, 폴백 없음 | — | 결과 JSON의 `reply`가 인사말, `done`이 비어 있음, `brain`이 `Antigravity` |
+| 21 | (Muse 팝업, P1 v0.2a) 바 Muse 버튼 토글 | 누르면 → `muse-popup`이 Muse 앱 창을 바 아래 플로팅으로 띄움 (모니터 너비 40%, 우측); 다시 누르면 `special:muse`로 숨김; 또 누르면 팝업 위치로 다시 표시. 중복 창 없음 (기존 앱 창을 그대로 쓰고, 없으면 일반 Muse 탭 창을 씀) | — | `clients -j`: `chrome-muse.ai__-Default` 창이 표시될 때 `floating` 640x700 팝업 위치, 숨길 때 `workspace` `special:muse`; 스크린샷으로 확인 (2026-12-05 검증: 4번 누름, 채택 → 숨김 → 표시 → 숨김) |
 
 ## Extra checks (regression)
 ## 추가 확인 (회귀)
 
 - Check that no old syntax appears in real dispatch calls (mentions that explain the
   pitfall in comments/docs are excluded):
-  `grep -rnE 'dispatch", "(workspace|movetoworkspace|focuswindow|exec |killactive)' builtin-local/*.py muse-remote/scripts/*.sh` → no result.
-  The only places that call `hyprctl dispatch` are `_dispatch()` in `tools.py` and
-  `dispatch_ok()` in `muse-hyprctl.sh`.
-- Check that the dispatch success test is the `ok` output: `grep -rn "startswith(\"ok\")" builtin-local/tools.py muse-remote/scripts/muse-hyprctl.sh` → present in both places.
+  `grep -rnE 'dispatch", "(workspace|movetoworkspace|focuswindow|exec |killactive)' builtin-local/*.py builtin-local/muse-popup muse-remote/scripts/*.sh` → no result.
+  The only places that call `hyprctl dispatch` are `_dispatch()` in `tools.py`,
+  `dispatch_ok()` in `muse-hyprctl.sh`, and `dispatch_ok()` in `muse-popup`.
+- Check that the dispatch success test is the `ok` output: `tools.py` uses Python `startswith("ok")`; `muse-hyprctl.sh` and `muse-popup` use the bash equivalent `[[ "$out" == ok* ]]`.
 - Check that no session signature value is in the repo: test that no line has a real
   signature value after `HYPRLAND_INSTANCE_SIGNATURE`.
   `grep -rE "HYPRLAND_INSTANCE_SIGNATURE=[a-f0-9_]{20,}" .` → no result.
@@ -83,10 +85,10 @@ After running, re-check state with `hyprctl clients -j` / `hyprctl activeworkspa
   the window returns to its original monitor.
 
 - 구식 문법이 실제 dispatch 호출에 없는지 (주석·문서에서 함정을 설명하는 언급은 제외):
-  `grep -rnE 'dispatch", "(workspace|movetoworkspace|focuswindow|exec |killactive)' builtin-local/*.py muse-remote/scripts/*.sh` → 결과 없음.
+  `grep -rnE 'dispatch", "(workspace|movetoworkspace|focuswindow|exec |killactive)' builtin-local/*.py builtin-local/muse-popup muse-remote/scripts/*.sh` → 결과 없음.
   `hyprctl dispatch`를 호출하는 곳은 `tools.py`의 `_dispatch()`와
-  `muse-hyprctl.sh`의 `dispatch_ok()` 두 곳뿐이다.
-- dispatch 성공 판정이 `ok` 출력인지: `grep -rn "startswith(\"ok\")" builtin-local/tools.py muse-remote/scripts/muse-hyprctl.sh` → 두 곳 모두 존재.
+  `muse-hyprctl.sh`의 `dispatch_ok()`, `muse-popup`의 `dispatch_ok()` 세 곳뿐이다.
+- dispatch 성공 판정이 `ok` 출력인지: `tools.py`는 Python `startswith("ok")`, `muse-hyprctl.sh`와 `muse-popup`은 bash 동등식 `[[ "$out" == ok* ]]`를 쓴다.
 - 세션 서명 값이 저장소에 없는지: `HYPRLAND_INSTANCE_SIGNATURE` 뒤에 실제
   서명 값이 붙어 있는 행이 없는지 검사한다.
   `grep -rE "HYPRLAND_INSTANCE_SIGNATURE=[a-f0-9_]{20,}" .` → 결과 없음.

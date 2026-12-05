@@ -1,16 +1,18 @@
 id = "jjoljjol/muse"
 name = "Muse"
-version = "0.1.0"
+version = "0.2.0"
 plugin_api = 24
 author = "jjoljjol"
 license = "Apache-2.0"
 icon = "message-circle"
-description = "Muse web app launcher in the Noctalia bar. Click to open the Muse window."
+description = "Muse web app popup in the Noctalia bar. Click to toggle a floating Muse window below the bar (Hyprland scratchpad)."
 
 [[widget]]
 id = "button"
 entry = "widget.luau"
 
-  # Left click opens the Muse web app (same Exec as muse.desktop).
+  # Left click toggles the Muse popup (P1, v0.2a): ~/.local/bin/muse-popup
+  # shows a floating Muse window below the bar, or hides it back into the
+  # Hyprland scratchpad (special:muse). Same window, no duplicate.
   [widget.actions]
-  left = "exec $HOME/.local/bin/muse-webapp"
+  left = "exec $HOME/.local/bin/muse-popup"

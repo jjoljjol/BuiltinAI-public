@@ -186,20 +186,29 @@ dmenu는 wofi → fuzzel → rofi 순으로 폴백한다
 
 A `Muse` button sits right of the `AI` widget
 (`builtin-local/noctalia/muse/`, installed together by `install.sh`).
-Clicking it opens the Muse web app in its own Chrome window
-(`--app=https://muse.ai`). It is the entry point for method 1
-(chat remote control) — open the window you talk to Muse in, right from the bar.
-It calls the `builtin-local/muse-webapp` wrapper, installed to
-`~/.local/bin/muse-webapp`.
+Clicking it **toggles** a floating Muse popup below the bar (P1, v0.2a):
+press once to show the Muse web app as a floating window (40% of the
+focused monitor's width, right side, just below the bar), press again to
+hide it into the Hyprland scratchpad (`special:muse`). It is the entry
+point for method 1 (chat remote control) — open the window you talk to
+Muse in, right from the bar. It calls `builtin-local/muse-popup`
+(installed to `~/.local/bin/muse-popup`), which adopts the dedicated
+Chrome app window (`--app=https://muse.ai`, class
+`chrome-muse.ai__-Default`) — or a normal Chrome window showing Muse,
+or launches one if there is none.
 
 #### Muse 바 버튼 (Noctalia)
 
 `AI` 위젯 바로 오른쪽에 `Muse` 버튼도 있다
 (`builtin-local/noctalia/muse/`, `install.sh`가 함께 설치한다).
-클릭하면 Muse 웹앱이 전용 Chrome 창(`--app=https://muse.ai`)으로 열린다.
-방법 1(채팅 원격 제어)의 진입점이다 — Muse와 대화하는 창을 바에서 바로 연다.
-`builtin-local/muse-webapp` 래퍼를 호출하며, 설치 시 `~/.local/bin/muse-webapp`에
-복사된다.
+클릭하면 바 아래에 플로팅 Muse 팝업이 **토글**된다 (P1, v0.2a):
+한 번 누르면 Muse 웹앱이 플로팅 창으로 뜨고 (포커스된 모니터 너비의
+40%, 우측, 바 바로 아래), 다시 누르면 Hyprland 스크래치패드
+(`special:muse`)로 숨는다. 방법 1(채팅 원격 제어)의 진입점이다 — Muse와
+대화하는 창을 바에서 바로 연다. `builtin-local/muse-popup`을 호출하며
+(설치 시 `~/.local/bin/muse-popup`에 복사됨), 전용 Chrome 앱 창
+(`--app=https://muse.ai`, 클래스 `chrome-muse.ai__-Default`)을 팝업으로
+쓴다 — 없으면 일반 Chrome 창의 Muse 탭을 쓰고, 그것도 없으면 새로 띄운다.
 
 #### Cloud brain (v0.2, Antigravity) — optional, off by default
 
@@ -388,16 +397,17 @@ BuiltinAI/
     │   │   ├── plugin.toml      # 매니페스트 (id jjoljjol/builtinai)
     │   │   └── widget.luau      # 2초마다 status.json을 읽어 활성 브레인 이름 + 상태 표시
     │   └── muse/
-    │       ├── plugin.toml      # 매니페스트 (id jjoljjol/muse)
-    │       └── widget.luau      # 정적 런처: 클릭 → Muse 웹앱 전용 창
-    ├── muse-webapp              # Muse 웹앱 실행 래퍼 (바 버튼이 호출; ~/.local/bin에 설치)
+    │       ├── plugin.toml      # 매니페스트 (id jjoljjol/muse, v0.2.0)
+    │       └── widget.luau      # 토글 버튼: 클릭 → muse-popup 실행
+    ├── muse-popup               # P1 토글: Muse 팝업 표시/숨김 (스크래치패드 special:muse; ~/.local/bin에 설치)
+    ├── muse-webapp              # Muse 웹앱 실행 래퍼 (muse-popup이 호출; ~/.local/bin에 설치)
     ├── waybar/                  # 상태 표시줄 (Waybar custom/builtinai 모듈)
     │   ├── README.md            # 설치: 스크립트 복사 → config.jsonc 편집
     │   ├── builtinai-status.py  # status.json을 읽어 Waybar JSON 한 줄 출력
     │   ├── config-snippet.jsonc # config.jsonc에 넣을 모듈 정의
     │   └── style-snippet.css    # style.css에 추가할 스타일
     └── tests/                   # 테스트
-        ├── cases.md             # 20개 테스트 케이스 (10개 도구 + 바 위젯 3개 + 설치 2개 + 클라우드 브레인 5개)
+        ├── cases.md             # 21개 테스트 케이스 (10개 도구 + 바 위젯 3개 + 설치 2개 + 클라우드 브레인 5개 + 팝업 1개)
         ├── test_cloud_brain.py  # 클라우드 브레인 단위 테스트 (가짜 agy, 실스트림 형태)
         └── test_daemon_cloud.py # 데몬 라우팅 테스트 (채팅/정체/작업/폴백)
 ```
@@ -408,11 +418,13 @@ BuiltinAI/
 
 - **v0.1 (this repository):** hotkey + text, 12 tools, gate, logs. The goal is "the window moves as spoken" 10/10.
 - **v0.2 (this repository, cloud brain):** Antigravity cloud brain (optional, off by default) — local stays the default brain, and the cloud acts only as a brain returning one tool call, still passing through the gate. Codex/Claude follow in the same order. Adding hypruse 0.15.0 (screenshot + click + OCR) stays open as a v0.2 hand extension.
+- **v0.2a (this repository, popup Muse window — done 2026-12-05):** the bar Muse button toggles a floating Muse window below the bar (Hyprland scratchpad `special:muse`). Free — Hyprland features only. Next: P2 voice layer, then P3 local translation (see `ADVANCEMENT-PLAN.md` in the prototype folder).
 - **v0.3 (voice):** wake word + local Whisper STT + Piper TTS. Only the input layer is replaced; brain, hand, and gate stay the same.
 - **v0.4 (app intents):** per-app D-Bus intent dictionary. From this stage it gets close to Bixby-style.
 
 - **v0.1 (이 저장소):** 핫키 + 텍스트, 12개 도구, 게이트, 로그. 목표는 "말한 대로 창이 움직인다" 10/10.
 - **v0.2 (이 저장소, 클라우드 브레인):** Antigravity 클라우드 브레인 (선택 사항, 기본값 OFF) — 로컬은 기본 뇌로 남고, 클라우드는 도구 호출 하나를 돌려주는 뇌로만 동작하며 게이트를 그대로 거친다. Codex/Claude는 같은 순서로 뒤에 온다. hypruse 0.15.0 추가(스크린샷 + 클릭 + OCR)는 v0.2 손 확장으로 계속 열려 있다.
+- **v0.2a (이 저장소, 팝업 Muse 창 — 2026-12-05 완료):** 바 Muse 버튼이 바 아래 플로팅 Muse 창을 토글한다 (Hyprland 스크래치패드 `special:muse`). 무료 — Hyprland 기능만 쓴다. 다음: P2 음성층, 그다음 P3 로컬 통역 (프로토타입 폴더의 `ADVANCEMENT-PLAN.md` 참조).
 - **v0.3 (음성):** 웨이크워드 + 로컬 Whisper STT + Piper TTS. 입력층만 교체, 뇌·손·게이트 그대로.
 - **v0.4 (앱 인텐트):** 앱별 D-Bus 인텐트 사전. 이 단계부터 빅스비형에 가까워진다.
 

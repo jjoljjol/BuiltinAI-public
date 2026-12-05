@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# muse-popup — toggle the Muse web app as a floating popup (BuiltinAI P1, v0.2a).
+#
+# The Noctalia bar Muse button runs this (plugin.toml [widget.actions]).
+# One press shows a floating Muse window below the bar; the next press
+# hides it again. The window lives in the Hyprland scratchpad
+# (named special workspace "special:muse") when hidden, so it never
+# occupies a workspace.
+#
+# Which window it toggles (first match wins):
+#   1. A Muse window already hidden in a special workspace (show it back).
+#   2. The dedicated Chrome app window (class chrome-muse.ai__-Default)
+#      — what muse-webapp launches (--app=https://muse.ai).
+#   3. A normal Chrome window showing Muse (class google-chrome, title
+#      contains "Muse") — adopted as the popup instead of opening a
+#      duplicate.
+#   4. Nothing found: launch muse-webapp and adopt the window it opens.
+#
+# Geometry (reasoned defaults, plan A-proposal): below the bar, right
+# side, 40% of the focused monitor's width, 70% of its height, 16 px
+# from the right edge, 8 px below the bar reserve. Computed from the
+# focused monitor at every press, so it follows the active monitor.
+#
+# Hyprland 0.56 note: `hyprctl dispatch` takes a Lua expression
+# (hl.dsp.*). Dispatch success is judged by the OUTPUT starting with
+# "ok" — hyprctl exits 0 even on Lua errors. Window rules are NOT used:
+# a rule cannot toggle, and the Muse title is empty ("제목 없음") when
+# the window first appears, so a title rule would miss it.
+#
+# No secrets in this file. Free — Hyprland features only.
+
+set -uo pipefail
+
+SPECIAL_WS="special:muse"
+APP_CLASS="chrome-muse.ai__-Default"
+WIDTH_FRAC=40      # popup width, % of the focused monitor (logical)
+HEIGHT_FRAC=70     # popup height, % of the focused monitor (logical)
+MARGIN_RIGHT=16    # px from the right edge
+GAP_TOP=8          # px below the bar (reserved area)
+
+err() { printf 'muse-popup: %s\n' "$*" >&2; }
+
+# ---------------------------------------------------------------------------
+# Hyprland session discovery (same shape as muse-hyprctl.sh, compact).
+# The Noctalia button runs inside the graphical session, so the env is
+# usually already set; this covers running from a terminal or over SSH.
+# ---------------------------------------------------------------------------
+discover_env() {
+    if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" && -n "${XDG_RUNTIME_DIR:-}" ]]; then
+        return 0
+    fi
+    local rt="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    # (1) Socket directory scan — 0.56 sockets are .socket.sock under
+    # $rt/hypr/<sig>/ (not .hyprland.sock under $rt/hyprland/).
+    if [[ -d "$rt/hypr" ]]; then
+        local d
+        for d in "$rt"/hypr/*/; do
+            [[ -S "$d/.socket.sock" ]] || continue
+            export HYPRLAND_INSTANCE_SIGNATURE="$(basename "$d")"
+            export XDG_RUNTIME_DIR="$rt"
+            export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
+            return 0
+        done
+    fi
+    # (2) /proc environ of the Hyprland process.
+    local env_file pid cmd pair k v
+    for env_file in /proc/[0-9]*/environ; do
+        pid="${env_file#/proc/}"; pid="${pid%/environ}"
+        cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)
+        case "$cmd" in Hyprland*|*/Hyprland*) ;; *) continue ;; esac
+        while IFS= read -r -d '' pair; do
+            k="${pair%%=*}"; v="${pair#*=}"
+            case "$k" in
+                HYPRLAND_INSTANCE_SIGNATURE|WAYLAND_DISPLAY|XDG_RUNTIME_DIR)
+                    export "$k=$v" ;;
+            esac
+        done < "$env_file" 2>/dev/null || true
+        [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && return 0
+    done
+    err "no running Hyprland session found (HYPRLAND_INSTANCE_SIGNATURE undiscoverable)"
+    return 1
+}
+
+# Dispatch: success = output starts with "ok".
+dispatch_ok() {
+    local out
+    out=$(hyprctl dispatch "$1" 2>&1 || true)
+    if [[ "$out" == ok* ]]; then
+        return 0
+    fi
+    err "dispatch failed: $1 -> $out"
+    return 1
+}
+
+# ---------------------------------------------------------------------------
+# Find the Muse window. Prints "address<TAB>workspace<TAB>floating"
+# (address like 0x..., workspace like "1" or "special:muse", floating 0/1).
+# Preference: hidden in a special workspace > app window > normal tab window.
+# ---------------------------------------------------------------------------
+find_muse() {
+    local json
+    json=$(hyprctl clients -j 2>/dev/null) || return 1
+    printf '%s' "$json" | jq -r \
+        --arg app "$APP_CLASS" '
+        [.[] | select(.class == $app or (.class == "google-chrome" and (.title | test("Muse"))))
+         | {address, ws: .workspace.name, floating: (.floating | if . then 1 else 0 end), app: (.class == $app)}]
+        | sort_by(.app | not) as $byapp
+        | (($byapp | map(select(.ws | startswith("special:"))) | first)
+           // ($byapp | first))
+        | if . then "\(.address)\t\(.ws)\t\(.floating)" else empty end'
+}
+
+# Focused monitor geometry, logical px: "x y width height reserved_top".
+focused_monitor() {
+    hyprctl monitors -j 2>/dev/null | jq -r '
+        .[] | select(.focused == true)
+        | "\(.x) \(.y) \((.width / .scale) | floor) \((.height / .scale) | floor) \(.reserved[1])"' \
+        | head -1
+}
+
+active_workspace_id() {
+    hyprctl activeworkspace -j 2>/dev/null | jq -r '.id'
+}
+
+# Popup geometry for the focused monitor: "width height x y".
+popup_geometry() {
+    local mx my mw mh rtop
+    read -r mx my mw mh rtop <<<"$(focused_monitor)" || return 1
+    [[ -n "$mx" && "$mw" -gt 0 ]] || return 1
+    local w=$(( mw * WIDTH_FRAC / 100 ))
+    local h=$(( mh * HEIGHT_FRAC / 100 ))
+    local x=$(( mx + mw - w - MARGIN_RIGHT ))
+    local y=$(( my + rtop + GAP_TOP ))
+    printf '%s %s %s %s\n' "$w" "$h" "$x" "$y"
+}
+
+# Make the window the popup: float on, resize, move to the popup geometry.
+ensure_popup_geometry() {
+    local addr="$1" w h x y
+    read -r w h x y <<<"$(popup_geometry)" || return 1
+    dispatch_ok "hl.dsp.window.float({ window = \"address:$addr\", action = \"on\" })" || return 1
+    dispatch_ok "hl.dsp.window.resize({ window = \"address:$addr\", x = $w, y = $h })" || return 1
+    dispatch_ok "hl.dsp.window.move({ window = \"address:$addr\", x = $x, y = $y })" || return 1
+}
+
+show_window() {
+    local addr="$1" ws
+    ws=$(active_workspace_id) || return 1
+    dispatch_ok "hl.dsp.window.move({ window = \"address:$addr\", workspace = $ws, follow = true })" || return 1
+    dispatch_ok "hl.dsp.focus({ window = \"address:$addr\" })" || return 1
+}
+
+hide_window() {
+    local addr="$1"
+    dispatch_ok "hl.dsp.window.move({ window = \"address:$addr\", workspace = \"$SPECIAL_WS\", follow = false })"
+}
+
+launch_muse() {
+    if [[ -x "$HOME/.local/bin/muse-webapp" ]]; then
+        "$HOME/.local/bin/muse-webapp" >/dev/null 2>&1 &
+    elif command -v google-chrome-stable >/dev/null 2>&1; then
+        google-chrome-stable --app=https://muse.ai >/dev/null 2>&1 &
+    else
+        err "google-chrome-stable not found — cannot open Muse"
+        return 1
+    fi
+    # Wait for the window to appear (app windows take ~1-2 s).
+    local i found
+    for i in $(seq 1 15); do
+        sleep 1
+        found=$(find_muse) && [[ -n "$found" ]] && { printf '%s\n' "$found"; return 0; }
+    done
+    err "Muse window did not appear within 15 s"
+    return 1
+}
+
+main() {
+    discover_env || exit 1
+    local found addr ws floating
+    found=$(find_muse) || true
+    if [[ -z "$found" ]]; then
+        found=$(launch_muse) || exit 1
+    fi
+    IFS=$'\t' read -r addr ws floating <<<"$found"
+    if [[ "$ws" == special:* ]]; then
+        # Hidden in the scratchpad: bring it back as the popup.
+        ensure_popup_geometry "$addr" || exit 1
+        show_window "$addr" || exit 1
+    elif [[ "$floating" == "0" ]]; then
+        # Visible but tiled (first adoption): turn it into the popup.
+        ensure_popup_geometry "$addr" || exit 1
+        dispatch_ok "hl.dsp.focus({ window = \"address:$addr\" })" || exit 1
+    else
+        # Visible popup: hide it in the scratchpad.
+        hide_window "$addr" || exit 1
+    fi
+}
+
+main "$@"
