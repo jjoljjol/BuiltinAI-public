@@ -2,7 +2,7 @@
 # BuiltinAI one-command installer — method 2 (local AI).
 #
 # Usage:
-#   git clone https://github.com/jjoljjol/BuiltinAI.git ~/BuiltinAI
+#   git clone https://github.com/jjoljjol/BuiltinAI-public.git ~/BuiltinAI
 #   cd ~/BuiltinAI && ./install.sh
 #
 # What it does:
@@ -82,13 +82,24 @@ say ""
 say "[0/8] Repository files"
 for f in builtin-local/os-agent.py builtin-local/tools.py builtin-local/gate.py \
          builtin-local/prompt.py builtin-local/cloud_brain/__init__.py \
-         builtin-local/cloud_brain/antigravity.py builtin-local/cloud_brain/schema.py \
-         builtin-local/cloud_brain/errors.py builtin-local/cloud_brain/reject_log.py \
+         builtin-local/cloud_brain/antigravity.py builtin-local/cloud_brain/reject_log.py \
          builtin-local/config.yaml builtin-local/os-agent-prompt \
          builtin-local/os-agent.service; do
     [ -f "$REPO_DIR/$f" ] || { say "  [FAIL] missing $f — run from the repo root"; exit 1; }
 done
 ok "repo files present"
+# The cloud brain is optional: the daemon runs the local brain when the package
+# cannot be imported. A copy without the private-only modules (schema.py,
+# errors.py) therefore installs as local-only instead of failing here.
+MISSING_CLOUD=""
+for f in builtin-local/cloud_brain/schema.py builtin-local/cloud_brain/errors.py; do
+    [ -f "$REPO_DIR/$f" ] || MISSING_CLOUD="$MISSING_CLOUD $f"
+done
+if [ -n "$MISSING_CLOUD" ]; then
+    skip "cloud brain modules not in this copy (local brain only):$MISSING_CLOUD"
+else
+    ok "cloud brain modules present"
+fi
 if python3 -m py_compile "$REPO_DIR"/builtin-local/*.py 2>/dev/null; then
     ok "python files compile"
 else

@@ -220,7 +220,9 @@ its title and hijacked the whole browser).
 The built-in brain can be switched from local Ollama to a cloud AI
 you already subscribe to (`builtin-local/cloud_brain/`, Antigravity
 first — Codex/Claude follow in the same order). **Local stays the
-default.** To opt in, set `cloud_enabled: "true"` in
+default.** In this public copy the cloud brain is incomplete (see the note
+under *Repository structure*), so it cannot be enabled here; the local brain
+runs as usual. To opt in, set `cloud_enabled: "true"` in
 `builtin-local/config.yaml` — it takes effect on the next command
 (no daemon restart needed; the daemon re-reads the cloud settings
 from the file on every command).
@@ -264,7 +266,9 @@ from the file on every command).
 
 내장 AI의 뇌를 로컬 Ollama에서 구독 중인 클라우드 AI로 바꿀 수 있다
 (`builtin-local/cloud_brain/`, Antigravity 먼저 — Codex/Claude는 같은
-순서로 뒤에 온다). **기본값은 로컬 그대로다.** 클라우드를 켜려면
+순서로 뒤에 온다). **기본값은 로컬 그대로다.** 이 공개 사본의 클라우드
+브레인은 일부 모듈이 빠져 있어(*저장소 구조* 아래 안내 참조) 여기서는 켤 수
+없고, 로컬 브레인이 평소대로 동작한다. 클라우드를 켜려면
 `builtin-local/config.yaml`에서 `cloud_enabled: "true"`로 바꾸면
 다음 명령부터 바로 적용된다 (데몬 재시작 불필요 — 데몬이 매 명령마다
 클라우드 설정을 파일에서 다시 읽는다).
@@ -303,7 +307,7 @@ from the file on every command).
   저장소에 커밋되지 않는다.
 
 ```bash
-git clone https://github.com/jjoljjol/BuiltinAI.git ~/BuiltinAI
+git clone https://github.com/jjoljjol/BuiltinAI-public.git ~/BuiltinAI
 cd ~/BuiltinAI && bash install.sh
 # (Why run with bash: a GitHub push does not preserve execute permission.
 #  install.sh gives itself execute permission on first run.)
@@ -394,10 +398,10 @@ BuiltinAI/
     ├── gate.py                  # Green/Yellow/Red + 확인창 + actions.jsonl + 되돌리기
     ├── prompt.py                # 시스템 프롬프트 + Ollama 도구 스키마
     ├── cloud_brain/             # v0.2 클라우드 브레인 (Antigravity 먼저; Codex/Claude는 뒤에)
+    │   ├── __init__.py          # 공개 API (Brain* 예외·TOOL_NAMES·validate_tool_call 재노출)
     │   ├── antigravity.py       # `agy -p --output-format stream-json --json-schema` 호출 + 실스트림 파서
-    │   ├── schema.py            # 도구 호출 JSON 스키마 + 엄격 검증 (12개 allowlist)
-    │   ├── errors.py            # Brain* 예외 (공통)
-    │   └── reject_log.py        # 클라우드 호출 기록 + 검증 실패 답변 원본 (로컬 전용)
+    │   ├── reject_log.py        # 클라우드 호출 기록 + 검증 실패 답변 원본 (로컬 전용)
+    │   └── (schema.py, errors.py)  # antigravity.py가 가져다 쓰는 스키마 검증·예외 모듈 — 이 공개 사본에는 없음
     ├── os-agent-prompt          # Super+A 진입점 (dmenu → 소켓)
     ├── os-agent.service         # systemd --user 유닛
     ├── config.yaml              # 모델, allowlist 앱, 경로 설정 + 클라우드 브레인 설정 (기본값 OFF)
@@ -421,6 +425,24 @@ BuiltinAI/
         ├── test_cloud_brain.py  # 클라우드 브레인 단위 테스트 (가짜 agy, 실스트림 형태)
         └── test_daemon_cloud.py # 데몬 라우팅 테스트 (채팅/정체/작업/폴백)
 ```
+
+> **What this public copy ships (checked 2026-12-08):** the local brain (method 2)
+> is complete here. The optional cloud brain (v0.2) is only partly included —
+> `cloud_brain/schema.py` and `cloud_brain/errors.py` stay in the private working
+> copy, and `antigravity.py` imports both. So in this copy `import cloud_brain`
+> fails, `os-agent.py` falls back to the local brain with a visible notice, and
+> `tests/test_cloud_brain.py` cannot run. `install.sh` treats those two files as
+> optional and installs a local-only daemon. Everything else — tools, gate,
+> bar widgets, Muse popup, remote-control scripts — is here in full.
+
+> **이 공개 사본에 들어 있는 것 (2026-12-08 확인):** 로컬 브레인(방법 2)은
+> 이 사본에 전부 있다. 선택 사항인 클라우드 브레인(v0.2)은 일부만 들어 있다 —
+> `cloud_brain/schema.py`와 `cloud_brain/errors.py`는 비공개 작업 사본에만 있고,
+> `antigravity.py`가 그 둘을 불러 쓴다. 그래서 이 사본에서는 `import cloud_brain`이
+> 실패하고, `os-agent.py`는 안내를 띄우며 로컬 브레인으로 동작하며,
+> `tests/test_cloud_brain.py`는 실행되지 않는다. `install.sh`는 그 두 파일을
+> 선택 사항으로 보고 로컬 전용으로 설치한다. 도구·게이트·바 위젯·Muse 팝업·
+> 원격 제어 스크립트는 모두 온전히 들어 있다.
 
 ## Roadmap
 

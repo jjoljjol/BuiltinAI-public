@@ -42,7 +42,7 @@ Waybar setup (copying the script + editing `config.jsonc` + adding the style to
 `style.css`에 스타일 추가, 편집 전 백업 포함).
 
 ```bash
-git clone https://github.com/jjoljjol/BuiltinAI.git ~/BuiltinAI
+git clone https://github.com/jjoljjol/BuiltinAI-public.git ~/BuiltinAI
 cd ~/BuiltinAI && bash install.sh
 ```
 
